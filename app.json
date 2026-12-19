@@ -12,7 +12,13 @@
     "orientation": "portrait",
     "owner": "backtobars-maine",
     "plugins": [
-      "expo-video"
+      "expo-video",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow RipGo to use your microphone to record original sounds."
+        }
+      ]
     ],
     "runtimeVersion": {
       "policy": "sdkVersion"

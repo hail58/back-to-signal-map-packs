@@ -7,6 +7,26 @@ import { attemptKidsPin, cancelKidsPinExit } from './kidsPin';
 import { resolveTab, canOpenSurface, type RipGoTab } from './kidsContainment';
 import { SimulatedKidsModerationBackend, cleanSignals, KIDS_CATEGORIES, type KidsCategory, type ParentControls } from './kidsSafety';
 import { SimulatedGiftBackend, splitMath, splitDetail, giftMath, giftDetail, moneyExact, type FeeChannel } from './giftBackend';
+import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
+import { DEMO_SOUNDS, SOUND_CATEGORIES, SOUND_RIGHTS_LABEL, canUseSound, clampTrim, clampVolume, createOriginalSound, makeAttachment, reportSound, searchSounds, soundGenres, soundMoods, submitCreatorMusic, trendingSounds, videosUsingSound, type RipGoSound, type SoundAttachment, type SoundCategory } from './sounds';
+import { EMOJI_CATEGORIES, QUICK_REACTIONS, STICKER_PACKS, appendEmoji, reactionsFor, stickerMessage, submitStickerPack, toggleReaction, type ReactionState, type RipGoSticker, type StickerMessage } from './reactions';
+
+// Original demo audio generated locally (scripts/generate-demo-sounds.mjs).
+// No commercial songs and nothing downloaded from any platform.
+const SOUND_ASSETS: Record<string, number> = {
+  'neon-skyline': require('./assets/sounds/neon-skyline.wav'),
+  'redline-heartbeat': require('./assets/sounds/redline-heartbeat.wav'),
+  'harbor-sunrise': require('./assets/sounds/harbor-sunrise.wav'),
+  'pixel-parade': require('./assets/sounds/pixel-parade.wav'),
+  'desert-wind': require('./assets/sounds/desert-wind.wav'),
+  'crimson-pulse': require('./assets/sounds/crimson-pulse.wav'),
+  'kitchen-groove': require('./assets/sounds/kitchen-groove.wav'),
+  'orbit-hum': require('./assets/sounds/orbit-hum.wav'),
+  'morning-birds': require('./assets/sounds/morning-birds.wav'),
+  'whoosh': require('./assets/sounds/whoosh.wav'),
+  'star-chime': require('./assets/sounds/star-chime.wav'),
+  'mountain-echo': require('./assets/sounds/mountain-echo.wav'),
+};
 
 const { width: WIN_W, height: H } = Dimensions.get('window');
 const W = Math.min(WIN_W, 520); // phone-width layout in desktop browsers; unchanged on iPhone
@@ -23,7 +43,7 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
 }
 const BG = '#000000', CARD = '#101012', CARD2 = '#17171a', RED = '#ff1e2d', RED_DARK = '#d90429', WHITE = '#ffffff', MUTED = '#a7a7ad', LINE = 'rgba(255,255,255,.13)';
 type Kind = 'AI' | 'Real';
-type Reel = { id: string; kind: Kind; creator: string; title: string; tags: string; likes: number; comments: number; shares: number; poster: string; uri: string; kidSafe?: boolean };
+type Reel = { id: string; kind: Kind; creator: string; title: string; tags: string; likes: number; comments: number; shares: number; poster: string; uri: string; kidSafe?: boolean; soundId?: string };
 type Creator = { handle: string; name: string; bio: string; avatar: string; followers: string; videos: number; following: number; kind: string; redStar: boolean; verified?: boolean };
 // Sample creators are fictional demo accounts with no real verification status;
 // only a real production verification record may set verified:true.
@@ -50,30 +70,30 @@ const CREATORS: Creator[] = [
   { handle: '@StreetSignal', name: 'Street Signal', bio: 'Real skate, dance and street culture.', avatar: U('photo-1504257432389-52343af06ae3'), followers: '151K', videos: 229, following: 377, kind: 'Real Creator', redStar: true },
 ];
 const SAMPLE: Reel[] = [
-  { id: 'a1', kind: 'AI', creator: '@NovaCreates', title: 'Flying through a future city I built with AI', tags: '#AI #FutureCity #Cinematic', likes: 12400, comments: 1238, shares: 4502, poster: U('photo-1480714378408-67cf0d13bc1b'), uri: V(32945) },
-  { id: 'a2', kind: 'AI', creator: '@CrimsonFrames', title: 'The red tunnel run', tags: '#AI #Animation #Loop', likes: 23100, comments: 1904, shares: 6210, poster: U('photo-1542751371-adc38448a05e'), uri: V(35333) },
-  { id: 'a3', kind: 'AI', creator: '@OrbitWorks', title: 'Through the wormhole', tags: '#AI #SciFi #ShortFilm', likes: 18900, comments: 1411, shares: 5022, poster: U('photo-1517976487492-5750f3195933'), uri: V(18791) },
-  { id: 'a4', kind: 'AI', creator: '@PixelPony', title: 'Floating over a sea of clouds', tags: '#AI #Kids #Animation', likes: 9600, comments: 402, shares: 1108, poster: U('photo-1500530855697-b586d89ba3ee'), uri: V(30298), kidSafe: true },
+  { id: 'a1', kind: 'AI', creator: '@NovaCreates', title: 'Flying through a future city I built with AI', tags: '#AI #FutureCity #Cinematic', likes: 12400, comments: 1238, shares: 4502, poster: U('photo-1480714378408-67cf0d13bc1b'), uri: V(32945), soundId: 'snd-neon-skyline' },
+  { id: 'a2', kind: 'AI', creator: '@CrimsonFrames', title: 'The red tunnel run', tags: '#AI #Animation #Loop', likes: 23100, comments: 1904, shares: 6210, poster: U('photo-1542751371-adc38448a05e'), uri: V(35333), soundId: 'snd-crimson-pulse' },
+  { id: 'a3', kind: 'AI', creator: '@OrbitWorks', title: 'Through the wormhole', tags: '#AI #SciFi #ShortFilm', likes: 18900, comments: 1411, shares: 5022, poster: U('photo-1517976487492-5750f3195933'), uri: V(18791), soundId: 'snd-orbit-hum' },
+  { id: 'a4', kind: 'AI', creator: '@PixelPony', title: 'Floating over a sea of clouds', tags: '#AI #Kids #Animation', likes: 9600, comments: 402, shares: 1108, poster: U('photo-1500530855697-b586d89ba3ee'), uri: V(30298), kidSafe: true, soundId: 'snd-pixel-parade' },
   { id: 'a5', kind: 'AI', creator: '@CrimsonFrames', title: 'An avenue in a virtual city', tags: '#AI #VirtualWorld #Cinematic', likes: 15700, comments: 986, shares: 3310, poster: U('photo-1477959858617-67f85cf4f1df'), uri: V(30270) },
   { id: 'r1', kind: 'Real', creator: '@NorthPeakReal', title: 'Rally car kicking up dirt', tags: '#Real #Rally #Motorsport', likes: 8921, comments: 412, shares: 1007, poster: U('photo-1503376780353-7e6692767b70'), uri: V(28780) },
-  { id: 'r2', kind: 'Real', creator: '@CoastlineCam', title: 'Beach palms from above at sunset', tags: '#Real #Beach #Sunset', likes: 12840, comments: 342, shares: 2210, poster: U('photo-1519046904884-53103b34b206'), uri: V(44404), kidSafe: true },
-  { id: 'r3', kind: 'Real', creator: '@NorthPeakReal', title: 'Waterfall hidden in the forest', tags: '#Nature #Real #HiddenGem', likes: 6720, comments: 188, shares: 904, poster: U('photo-1433086966358-54859d0ed716'), uri: V(25126), kidSafe: true },
-  { id: 'r4', kind: 'Real', creator: '@WildKitchen', title: 'Dancing in the kitchen while dinner cooks', tags: '#Food #Real #Kitchen', likes: 8430, comments: 267, shares: 1315, poster: U('photo-1414235077428-338989a2e8c0'), uri: V(4877) },
-  { id: 'r5', kind: 'Real', creator: '@GoldenHourLab', title: 'Desert crossing from the air', tags: '#Real #Desert #Aerial', likes: 15980, comments: 433, shares: 2870, poster: U('photo-1469854523086-cc02fe5d8800'), uri: V(41534) },
+  { id: 'r2', kind: 'Real', creator: '@CoastlineCam', title: 'Beach palms from above at sunset', tags: '#Real #Beach #Sunset', likes: 12840, comments: 342, shares: 2210, poster: U('photo-1519046904884-53103b34b206'), uri: V(44404), kidSafe: true, soundId: 'snd-harbor-sunrise' },
+  { id: 'r3', kind: 'Real', creator: '@NorthPeakReal', title: 'Waterfall hidden in the forest', tags: '#Nature #Real #HiddenGem', likes: 6720, comments: 188, shares: 904, poster: U('photo-1433086966358-54859d0ed716'), uri: V(25126), kidSafe: true, soundId: 'snd-morning-birds' },
+  { id: 'r4', kind: 'Real', creator: '@WildKitchen', title: 'Dancing in the kitchen while dinner cooks', tags: '#Food #Real #Kitchen', likes: 8430, comments: 267, shares: 1315, poster: U('photo-1414235077428-338989a2e8c0'), uri: V(4877), soundId: 'snd-kitchen-groove' },
+  { id: 'r5', kind: 'Real', creator: '@GoldenHourLab', title: 'Desert crossing from the air', tags: '#Real #Desert #Aerial', likes: 15980, comments: 433, shares: 2870, poster: U('photo-1469854523086-cc02fe5d8800'), uri: V(41534), soundId: 'snd-desert-wind' },
   { id: 'a6', kind: 'AI', creator: '@EmberAI', title: 'Golden particles, deep-space nebula', tags: '#AI #ShortFilm #Space', likes: 20400, comments: 1102, shares: 5400, poster: U('photo-1506318137071-a8e063b4bec0'), uri: V(26789) },
   { id: 'a7', kind: 'AI', creator: '@OrbitWorks', title: 'The red moon rises', tags: '#AI #SciFi #WorldBuilding', likes: 13750, comments: 764, shares: 2980, poster: U('photo-1532693322450-2cb5c511067d'), uri: V(4080) },
   { id: 'a8', kind: 'AI', creator: '@EmberAI', title: 'A lagoon nobody has ever visited', tags: '#AI #Animation #Dream', likes: 11230, comments: 598, shares: 2410, poster: U('photo-1504893524553-b855bce32c67'), uri: V(30594), kidSafe: true },
-  { id: 'a9', kind: 'AI', creator: '@ScarletStudio', title: 'Infinity corridor, first take', tags: '#AI #Stage #Loop', likes: 17640, comments: 933, shares: 4105, poster: U('photo-1508700115892-45ecd05ae2ad'), uri: V(32960) },
-  { id: 'r6', kind: 'Real', creator: '@GoldenHourLab', title: 'Climber on the rock at sunset', tags: '#Real #Climbing #GoldenHour', likes: 9840, comments: 301, shares: 1760, poster: U('photo-1459411552884-841db9b3cc2a'), uri: V(43311), kidSafe: true },
+  { id: 'a9', kind: 'AI', creator: '@ScarletStudio', title: 'Infinity corridor, first take', tags: '#AI #Stage #Loop', likes: 17640, comments: 933, shares: 4105, poster: U('photo-1508700115892-45ecd05ae2ad'), uri: V(32960), soundId: 'snd-star-chime' },
+  { id: 'r6', kind: 'Real', creator: '@GoldenHourLab', title: 'Climber on the rock at sunset', tags: '#Real #Climbing #GoldenHour', likes: 9840, comments: 301, shares: 1760, poster: U('photo-1459411552884-841db9b3cc2a'), uri: V(43311), kidSafe: true, soundId: 'snd-mountain-echo' },
   { id: 'r7', kind: 'Real', creator: '@CityFrames', title: 'City crossroads after dark', tags: '#Real #City #Night', likes: 7610, comments: 214, shares: 980, poster: U('photo-1519501025264-65ba15a82390'), uri: V(49815) },
-  { id: 'r8', kind: 'Real', creator: '@WildKitchen', title: 'Park day with my best friend', tags: '#Real #Dog #Park', likes: 14920, comments: 687, shares: 3120, poster: U('photo-1543466835-00a7907e9de1'), uri: V(10364), kidSafe: true },
+  { id: 'r8', kind: 'Real', creator: '@WildKitchen', title: 'Park day with my best friend', tags: '#Real #Dog #Park', likes: 14920, comments: 687, shares: 3120, poster: U('photo-1543466835-00a7907e9de1'), uri: V(10364), kidSafe: true, soundId: 'snd-star-chime' },
   { id: 'r9', kind: 'Real', creator: '@HarborLight', title: 'Sunset over the shoreline', tags: '#Real #Coast #Sunset', likes: 8230, comments: 256, shares: 1490, poster: U('photo-1507525428034-b723cf961d3e'), uri: V(1951) },
-  { id: 'r10', kind: 'Real', creator: '@CoastlineCam', title: 'Forest canopy from above', tags: '#Real #Forest #Aerial', likes: 6940, comments: 178, shares: 860, poster: U('photo-1441974231531-c6227db76b6e'), uri: V(26105), kidSafe: true },
-  { id: 'a10', kind: 'AI', creator: '@MonoMotion', title: 'Hex tunnel, monochrome study', tags: '#AI #Motion #Loop', likes: 9180, comments: 441, shares: 1875, poster: U('photo-1511818966892-d7d671e672a2'), uri: V(30271) },
+  { id: 'r10', kind: 'Real', creator: '@CoastlineCam', title: 'Forest canopy from above', tags: '#Real #Forest #Aerial', likes: 6940, comments: 178, shares: 860, poster: U('photo-1441974231531-c6227db76b6e'), uri: V(26105), kidSafe: true, soundId: 'snd-morning-birds' },
+  { id: 'a10', kind: 'AI', creator: '@MonoMotion', title: 'Hex tunnel, monochrome study', tags: '#AI #Motion #Loop', likes: 9180, comments: 441, shares: 1875, poster: U('photo-1511818966892-d7d671e672a2'), uri: V(30271), soundId: 'snd-whoosh' },
   { id: 'a11', kind: 'AI', creator: '@ScarletStudio', title: 'Plasma ball in the dark', tags: '#AI #Electric #ShortFilm', likes: 14260, comments: 702, shares: 2940, poster: U('photo-1470225620780-dba8ba36b745'), uri: V(4369) },
-  { id: 'a12', kind: 'AI', creator: '@PixelPony', title: 'Quiet morning in an imagined jungle', tags: '#AI #Kids #Nature', likes: 8840, comments: 356, shares: 1210, poster: U('photo-1440342359743-84fcb8c21f21'), uri: V(32939), kidSafe: true },
+  { id: 'a12', kind: 'AI', creator: '@PixelPony', title: 'Quiet morning in an imagined jungle', tags: '#AI #Kids #Nature', likes: 8840, comments: 356, shares: 1210, poster: U('photo-1440342359743-84fcb8c21f21'), uri: V(32939), kidSafe: true, soundId: 'snd-pixel-parade' },
   { id: 'a13', kind: 'AI', creator: '@NovaCreates', title: 'Sun and sky, painted in motion', tags: '#AI #Art #Animation', likes: 11050, comments: 519, shares: 2260, poster: U('photo-1493225457124-a3eb161ffa5f'), uri: V(31526) },
-  { id: 'r11', kind: 'Real', creator: '@StreetSignal', title: 'Skateboarder rolling through the street', tags: '#Real #Skate #Street', likes: 17320, comments: 811, shares: 3605, poster: U('photo-1547447134-cd3f5c716030'), uri: V(21360) },
+  { id: 'r11', kind: 'Real', creator: '@StreetSignal', title: 'Skateboarder rolling through the street', tags: '#Real #Skate #Street', likes: 17320, comments: 811, shares: 3605, poster: U('photo-1547447134-cd3f5c716030'), uri: V(21360), soundId: 'snd-redline-heartbeat' },
   { id: 'r12', kind: 'Real', creator: '@StreetSignal', title: 'Street dance, full send', tags: '#Real #Dance #Street', likes: 19840, comments: 964, shares: 4210, poster: U('photo-1547153760-18fc86324498'), uri: V(47131) },
   { id: 'r13', kind: 'Real', creator: '@HarborLight', title: 'Surfer catching one in', tags: '#Real #Surf #Ocean', likes: 12670, comments: 588, shares: 2480, poster: U('photo-1502680390469-be75c86b636f'), uri: V(21286) },
   { id: 'r14', kind: 'Real', creator: '@CityFrames', title: 'Tokyo lights coming on', tags: '#Real #Tokyo #Timelapse', likes: 21450, comments: 1032, shares: 5120, poster: U('photo-1540959733332-eab4deabeeaf'), uri: V(4309) },
@@ -164,12 +184,15 @@ const ICON_PATHS: Record<string, string> = {
   edit: 'M4.5 19.5 5.6 15 16.8 3.8a1.8 1.8 0 0 1 2.6 0l.8.8a1.8 1.8 0 0 1 0 2.6L9 18.4z',
   mail: 'M3.5 6h17v12h-17zM4 7l8 6 8-6',
   rose: 'M12 21v-7M12 14c-3 0-5-2.2-5-5a5 5 0 0 1 10 0c0 2.8-2 5-5 5zM9.5 9.5c.8-1.4 2.4-2 4-1.4M12 17c-2.5.3-4.5-.8-5.5-3M12 18.5c2.5.3 4.5-.8 5.5-3',
+  music: 'M9 18.5V6l10-2v12.5M9 18.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19 16.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  mic: 'M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3',
+  smile: 'M8.5 14.5c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2M9 9.5h.01M15 9.5h.01',
   coins: 'M12 3v18M16.5 6.2c-.8-1-2.4-1.6-4.5-1.6-2.8 0-4.5 1.4-4.5 3.3 0 4.4 9.3 2.4 9.3 6.7 0 2-2 3.4-4.8 3.4-2.3 0-4-.8-4.9-2',
 };
 function Icon({ name, size = 24, color = '#fff', filled = false }: any) {
   const d = ICON_PATHS[name] || ICON_PATHS.heart;
   return <Svg width={size} height={size} viewBox="0 0 24 24">
-    {(name === 'compass' || name === 'search' || name === 'help') && <Circle cx="12" cy="12" r="8.5" stroke={color} strokeWidth="1.8" fill="none" />}
+    {(name === 'compass' || name === 'search' || name === 'help' || name === 'smile') && <Circle cx="12" cy="12" r="8.5" stroke={color} strokeWidth="1.8" fill="none" />}
     {name === 'user' && <Circle cx="12" cy="8" r="4" stroke={color} strokeWidth="1.8" fill="none" />}
     {name === 'sliders' && <><Circle cx="15" cy="7" r="2" stroke={color} strokeWidth="1.8" fill="none" /><Circle cx="9" cy="17" r="2" stroke={color} strokeWidth="1.8" fill="none" /></>}
     <Path d={d} stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill={filled ? color : 'none'} />
@@ -237,7 +260,7 @@ function WebReelCard(props: any) {
   }) : null;
   return <ReelCardShell {...props} paused={paused} onTogglePause={() => setPaused(!paused)} media={media} />;
 }
-function ReelCardShell({ reel, height, liked, saved, following, kids, redStar, giftEligible, onLike, onComment, onGift, onShare, onSave, onCreator, onFollow, paused, onTogglePause, media }: any) {
+function ReelCardShell({ reel, height, liked, saved, following, kids, redStar, giftEligible, sound, reaction, onLike, onComment, onGift, onShare, onSave, onCreator, onFollow, onSound, onReact, paused, onTogglePause, media }: any) {
   const c = creatorOf(reel.creator);
   return (
     <View style={{ width: W, height, backgroundColor: '#000' }}>
@@ -255,10 +278,18 @@ function ReelCardShell({ reel, height, liked, saved, following, kids, redStar, g
         </Pressable>
         <Text style={s.captionTitle}>{reel.title}</Text>
         <Text style={s.captionTags}>{reel.tags}</Text>
+        {!!sound && <Pressable onPress={kids ? undefined : onSound} disabled={!!kids} style={s.soundLine}
+          accessibilityLabel={kids ? `Sound ${sound.title} by ${sound.creator}` : `Open sound page for ${sound.title} by ${sound.creator}`}>
+          <Icon name="music" size={15} />
+          <Text style={s.soundLineText} numberOfLines={1}>{sound.title} · {sound.creator}{sound.demo ? ' · demo audio' : ''}</Text>
+        </Pressable>}
         <Text style={s.sampleLabel}>SAMPLE CREATOR · DEMO VIDEO</Text>
       </View>
       <View style={s.rail}>
         <RailBtn icon="heart" filled={liked} color={liked ? RED : '#fff'} label={fmt(reel.likes + (liked ? 1 : 0))} onPress={onLike} />
+        {!kids && <Pressable onPress={onReact} style={s.railBtn} accessibilityLabel={`React to this video${reaction?.mine ? `, your reaction ${reaction.mine}` : ''}`} hitSlop={6}>
+          <Text style={{ fontSize: 27 }}>{reaction?.mine || '😂'}</Text>
+          <Text style={s.railLabel}>{fmt(Object.values(reaction?.counts || {}).reduce((a: number, b: any) => a + b, 0))}</Text></Pressable>}
         {!kids && <RailBtn icon="comment" label={fmt(reel.comments)} onPress={onComment} />}
         {!kids && (giftEligible
           ? <RailBtn icon="gift" label="Gift" onPress={onGift} />
@@ -316,6 +347,20 @@ function MoneyStat({ label, amount, sub, accent = false }: any) {
       <Text style={s.moneyStatSub}>{sub}</Text></View>
     <Text style={[s.moneyStatAmt, accent && { color: RED }]} numberOfLines={1}>{money(amount)}</Text>
   </View>;
+}
+// RipGo stickers: animated ones pulse gently; static ones sit still.
+function AnimatedSticker({ glyph, animated, big = false }: any) {
+  const scale = useRef(new Animated.Value(1)).current;
+  React.useEffect(() => {
+    if (!animated) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(scale, { toValue: 1.22, duration: 420, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 1, duration: 420, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [animated]);
+  return <Animated.Text style={{ fontSize: big ? 64 : 44, transform: [{ scale }] }}>{glyph}</Animated.Text>;
 }
 function Sheet({ title, onClose, children }: any) {
   return <View style={s.sheetWrap}>
@@ -383,11 +428,11 @@ function RipGoApp() {
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [following, setFollowing] = useState<Set<string>>(new Set(['@NovaCreates', '@NorthPeakReal']));
   const [blocked, setBlocked] = useState<Set<string>>(new Set());
-  const [sheet, setSheet] = useState<null | 'comments' | 'gift' | 'share' | 'save' | 'report' | 'earnings' | 'collections' | 'fanclub' | 'exclusive'>(null);
+  const [sheet, setSheet] = useState<null | 'comments' | 'gift' | 'share' | 'save' | 'report' | 'earnings' | 'collections' | 'fanclub' | 'exclusive' | 'reactions' | 'emoji' | 'stickers' | 'messages'>(null);
   const [sheetReel, setSheetReel] = useState<Reel | null>(null);
   const [profileOf, setProfileOf] = useState<string | null>(null);
   const [profileTab, setProfileTab] = useState<'Videos' | 'Liked' | 'Collections'>('Videos');
-  const [comments, setComments] = useState<Record<string, { author: string; text: string }[]>>({});
+  const [comments, setComments] = useState<Record<string, { author: string; text: string; sticker?: StickerMessage }[]>>({});
   const [commentText, setCommentText] = useState('');
   const [giftSel, setGiftSel] = useState<number | null>(null);
   const [balance, setBalance] = useState(3200);
@@ -476,6 +521,98 @@ function RipGoApp() {
     { id: 'n5', icon: 'star', text: 'Your reel passed 10K views', when: 'Yesterday', read: true },
   ]);
   const unread = activity.filter(a => !a.read).length;
+  // ---- Sounds & Music + Emoji/Stickers/Reactions (prototype) ----
+  const [sounds, setSounds] = useState<RipGoSound[]>(DEMO_SOUNDS);
+  const [soundsOpen, setSoundsOpen] = useState(false);
+  const [soundPickMode, setSoundPickMode] = useState(false);
+  const [soundPageId, setSoundPageId] = useState<string | null>(null);
+  const [soundQuery, setSoundQuery] = useState('');
+  const [soundCategory, setSoundCategory] = useState<SoundCategory | 'All'>('All');
+  const [soundGenre, setSoundGenre] = useState('All');
+  const [soundMood, setSoundMood] = useState('All');
+  const [attachment, setAttachment] = useState<SoundAttachment | null>(null);
+  const [playingSoundId, setPlayingSoundId] = useState<string | null>(null);
+  const [recordTitle, setRecordTitle] = useState('');
+  const [recordedUri, setRecordedUri] = useState<string | null>(null);
+  const [recordedSecs, setRecordedSecs] = useState(0);
+  const [musicTitle, setMusicTitle] = useState('');
+  const [musicGenre, setMusicGenre] = useState('Independent');
+  const [musicRights, setMusicRights] = useState(false);
+  const [submittedMusic, setSubmittedMusic] = useState<RipGoSound[]>([]);
+  const [reactionState, setReactionState] = useState<ReactionState>({});
+  const [emojiTarget, setEmojiTarget] = useState<'comment' | 'message' | 'caption'>('comment');
+  const [emojiCategory, setEmojiCategory] = useState('Faces');
+  const [stickerTarget, setStickerTarget] = useState<'comment' | 'message'>('comment');
+  const [stickerPackName, setStickerPackName] = useState('RipGo Faces');
+  const [messages, setMessages] = useState<Record<string, { from: string; text: string; sticker?: StickerMessage }[]>>({});
+  const [messageText, setMessageText] = useState('');
+  const [messageWith, setMessageWith] = useState('');
+  const [newPackName, setNewPackName] = useState('');
+  const [newPackRights, setNewPackRights] = useState(false);
+  const [submittedPacks, setSubmittedPacks] = useState<string[]>([]);
+  const audioPlayer = useAudioPlayer(null);
+  const audioStatus = useAudioPlayerStatus(audioPlayer);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(recorder);
+  const previewStopTimer = useRef<any>(null);
+  const soundOf = (id?: string) => sounds.find(x => x.id === id);
+  const stopPreview = () => { try { audioPlayer.pause(); } catch {} setPlayingSoundId(null); if (previewStopTimer.current) clearTimeout(previewStopTimer.current); };
+  const playPreview = (sound: RipGoSound, att?: SoundAttachment | null) => {
+    if (playingSoundId === sound.id && audioStatus.playing) { stopPreview(); return; }
+    const source: any = sound.uri ? { uri: sound.uri } : SOUND_ASSETS[sound.assetKey || ''];
+    if (!source) { Alert.alert('Preview unavailable', 'This submitted sound has no audio file in the prototype yet.'); return; }
+    try {
+      audioPlayer.replace(source);
+      audioPlayer.volume = att ? att.addedVolume : 1;
+      audioPlayer.loop = false;
+      const startAt = att ? att.trimStartSec : 0;
+      audioPlayer.seekTo(startAt).catch(() => {});
+      audioPlayer.play();
+      setPlayingSoundId(sound.id);
+      if (previewStopTimer.current) clearTimeout(previewStopTimer.current);
+      const span = att ? Math.max(0.5, att.trimEndSec - att.trimStartSec) : sound.durationSec;
+      previewStopTimer.current = setTimeout(() => stopPreview(), span * 1000 + 250);
+    } catch { Alert.alert('Preview could not play', 'Audio preview failed on this device. Nothing was uploaded or changed.'); }
+  };
+  const startRecording = async () => {
+    const perm = await requestRecordingPermissionsAsync();
+    if (!perm.granted) { Alert.alert('Microphone permission needed', 'RipGo needs microphone permission to record your original sound. Nothing was recorded.'); return; }
+    try {
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+    } catch { Alert.alert('Recording could not start', 'The microphone could not start on this device.'); }
+  };
+  const stopRecording = async () => {
+    try {
+      await recorder.stop();
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      if (recorder.uri) { setRecordedUri(recorder.uri); setRecordedSecs(Math.max(0.5, (recorderState.durationMillis || 3000) / 1000)); }
+    } catch { Alert.alert('Recording could not stop cleanly', 'Please try recording again.'); }
+  };
+  const saveOriginalSound = () => {
+    if (!recordedUri) return;
+    const sound = createOriginalSound({ title: recordTitle, creator: accountHandle, uri: recordedUri, durationSec: recordedSecs });
+    setSounds(prev => [sound, ...prev]);
+    setAttachment(makeAttachment(sound));
+    setRecordedUri(null); setRecordTitle('');
+    Alert.alert('Original sound saved on this phone', `“${sound.title}” is attached to your next demo reel. It stays on this device in the prototype — nothing was uploaded. For Kids Mode it starts as Pending Review: unreviewed audio never enters Kids Mode.`);
+  };
+  const pickSound = (sound: RipGoSound) => {
+    if (!canUseSound(sound, kids)) { Alert.alert('Sound unavailable', 'This sound is pending rights review, reported, or not approved for Kids Mode.'); return; }
+    setAttachment(makeAttachment(sound));
+    setSoundsOpen(false); setSoundPageId(null); setTab('Create');
+  };
+  const sendSticker = (sticker: RipGoSticker) => {
+    const msg = stickerMessage(sticker);
+    if (stickerTarget === 'comment' && sheetReel) {
+      setComments(prev => ({ ...prev, [sheetReel.id]: [{ author: '@you', text: '', sticker: msg }, ...(prev[sheetReel.id] || [])] }));
+      setSheet('comments');
+    } else if (messageWith) {
+      setMessages(prev => ({ ...prev, [messageWith]: [...(prev[messageWith] || []), { from: '@you', text: '', sticker: msg }] }));
+      setSheet('messages');
+    }
+  };
 
   const visible = useMemo(() => reels.filter(r => !blocked.has(r.creator)), [reels, blocked]);
   const feedList = useMemo(() => {
@@ -500,7 +637,7 @@ function RipGoApp() {
   // window.alert() fired in the same tap that mounts the video feed can leave
   // a blank white page after dismissal. Entry confirmations use an in-app
   // notice banner instead, which also keeps the simulated sign-ins labeled.
-  const enterApp = (asKids = false, message = '') => { setKids(asKids); setScreen('app'); setTabState('Home'); setActive(0); if (asKids) { setSheet(null); setSettingsPage(null); setBusinessPage(null); setProfileOf(null); setKidsExitOpen(false); setSafetyOpen(false); setSafetyUnlocked(false); setSafetyPin(''); } if (message) setNotice(message); };
+  const enterApp = (asKids = false, message = '') => { setKids(asKids); setScreen('app'); setTabState('Home'); setActive(0); if (asKids) { setSheet(null); setSettingsPage(null); setBusinessPage(null); setProfileOf(null); setKidsExitOpen(false); setSafetyOpen(false); setSafetyUnlocked(false); setSafetyPin(''); setSoundsOpen(false); setSoundPageId(null); stopPreview(); } if (message) setNotice(message); };
   const openSettings = (page: NonNullable<typeof settingsPage> = 'main') => {
     if (!canOpenSurface(kids, 'settings')) return;
     setDraftName(accountName); setDraftHandle(accountHandle.replace('@', '')); setDraftBio(accountBio); setDraftEmail(email);
@@ -672,6 +809,9 @@ function RipGoApp() {
             viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
             onMomentumScrollEnd={e => { const i = Math.max(0, Math.min(feedList.length - 1, Math.round(e.nativeEvent.contentOffset.y / feedH))); setActive(i); positions.current[feed] = i; }}
             renderItem={({ item, index }) => <ReelCard reel={item} active={index === active} height={feedH} kids={kids}
+              sound={soundOf(item.soundId)} reaction={reactionsFor(reactionState, item.id)}
+              onSound={() => { if (!kids && item.soundId) setSoundPageId(item.soundId); }}
+              onReact={() => openSheet('reactions', item)}
               liked={liked.has(item.id)} saved={saved.has(item.id)} following={following.has(item.creator)} redStar={redStar} giftEligible={creatorCanReceiveGifts(item.creator)}
               onLike={() => toggleSet(liked, setLiked, item.id)}
               onComment={() => openSheet('comments', item)} onGift={() => { setGiftSel(null); setGiftQty(1); openSheet('gift', item); }}
@@ -701,6 +841,18 @@ function RipGoApp() {
         <View style={{ flex: 1 }}><Text style={s.rowTitle}>Fair creator discovery</Text>
         <Text style={s.rowSub}>New and smaller creators get real discovery slots. Paying for a Red Star, a fan club, or anything else never buys algorithmic priority or extra views. RipGo stays completely ad-free.</Text></View>
       </View>
+      <Text style={s.section}>🎵 RipGo Sounds</Text>
+      <Text style={s.rowSub}>Original demo audio only — no commercial songs. Trending is by uses; nobody can buy placement.</Text>
+      {trendingSounds(sounds, 3).map(snd =>
+        <Pressable key={snd.id} style={s.creatorRow} onPress={() => setSoundPageId(snd.id)} accessibilityLabel={`Open sound page for ${snd.title}`}>
+          <View style={s.notifIcon}><Icon name="music" size={20} color={RED} /></View>
+          <View style={{ flex: 1 }}><Text style={s.rowTitle}>{snd.title}</Text>
+            <Text style={s.rowSub}>{snd.creator} · {snd.genre} · {snd.mood} · {fmt(snd.uses)} sample uses · demo audio</Text></View>
+          <Pressable style={s.followPill} onPress={() => playPreview(snd)} accessibilityLabel={`${playingSoundId === snd.id ? 'Stop' : 'Preview'} ${snd.title}`}>
+            <Text style={s.followPillText}>{playingSoundId === snd.id ? '■ Stop' : '▶ Play'}</Text></Pressable>
+        </Pressable>)}
+      <Pressable style={s.ghostBtn} onPress={() => { setSoundPickMode(false); setSoundsOpen(true); }} accessibilityLabel="Open RipGo Sound Library">
+        <Text style={s.ghostBtnText}>Open Sound Library — search, genres, moods</Text></Pressable>
       <Text style={s.section}>{kids ? 'Sample creators are hidden in Kids Mode' : 'Sample creators to discover'}</Text>
       {CREATORS.filter(c => !kids && c.handle !== '@you' && (c.handle + c.name + c.kind).toLowerCase().includes(query.toLowerCase())).map(c =>
         <Pressable key={c.handle} style={s.creatorRow} onPress={() => { setProfileOf(c.handle); setProfileTab('Videos'); setTab('Profile'); }}>
@@ -725,6 +877,50 @@ function RipGoApp() {
         <View style={{ flex: 1 }}><Text style={s.createTitle}>Record Video (Demo)</Text>
         <Text style={s.rowSub}>Does not open the camera or record in this prototype</Text></View>
         <Text style={s.chevron}>›</Text></Pressable>
+      <Text style={s.section}>🎵 Add Sound</Text>
+      <Text style={s.pageSub}>Original demo audio and your own recordings only — no commercial songs without licensing. Preview, trim and set volumes before adding your demo reel.</Text>
+      <Pressable style={s.createCard} onPress={() => { setSoundPickMode(true); setSoundsOpen(true); }} accessibilityLabel="Add Sound from RipGo Sound Library">
+        <View style={s.createIcon}><Icon name="music" size={26} color={RED} /></View>
+        <View style={{ flex: 1 }}><Text style={s.createTitle}>{attachment ? soundOf(attachment.soundId)?.title || 'Sound selected' : 'Add Sound'}</Text>
+        <Text style={s.rowSub}>{attachment ? `${soundOf(attachment.soundId)?.creator} · trimmed ${attachment.trimStartSec.toFixed(1)}s–${attachment.trimEndSec.toFixed(1)}s` : 'Search trending, genres, moods, beats, voices and effects'}</Text></View>
+        <Text style={s.chevron}>›</Text></Pressable>
+      {attachment && soundOf(attachment.soundId) && (() => { const snd = soundOf(attachment.soundId)!; return <View style={s.soundEditCard}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Pressable style={s.followPill} onPress={() => playPreview(snd, attachment)} accessibilityLabel={`${playingSoundId === snd.id ? 'Stop' : 'Preview'} trimmed sound`}>
+            <Text style={s.followPillText}>{playingSoundId === snd.id ? '■ Stop' : '▶ Preview trim'}</Text></Pressable>
+          <Text style={[s.rowSub, { flex: 1 }]}>{snd.title} · {snd.creator}{snd.demo ? ' · demo audio' : ' · your original'}</Text>
+          <Pressable onPress={() => { stopPreview(); setAttachment(null); }} accessibilityLabel="Remove sound"><Text style={[s.link, { marginTop: 0 }]}>Remove</Text></Pressable>
+        </View>
+        {([['Trim start', attachment.trimStartSec, (v: number) => { const t = clampTrim(v, attachment.trimEndSec, snd.durationSec); setAttachment({ ...attachment, trimStartSec: t.start, trimEndSec: t.end }); }],
+           ['Trim end', attachment.trimEndSec, (v: number) => { const t = clampTrim(attachment.trimStartSec, v, snd.durationSec); setAttachment({ ...attachment, trimStartSec: t.start, trimEndSec: t.end }); }]] as [string, number, (v: number) => void][]).map(([label, val, set]) =>
+          <View key={label} style={s.stepperRow}><Text style={[s.rowTitle, { flex: 1 }]}>{label}</Text>
+            <Pressable style={s.stepBtn} onPress={() => set(val - 0.5)} accessibilityLabel={`${label} earlier`}><Text style={s.stepBtnText}>−</Text></Pressable>
+            <Text style={s.stepVal}>{val.toFixed(1)}s</Text>
+            <Pressable style={s.stepBtn} onPress={() => set(val + 0.5)} accessibilityLabel={`${label} later`}><Text style={s.stepBtnText}>+</Text></Pressable></View>)}
+        {([['Original video volume', attachment.originalVolume, (v: number) => setAttachment({ ...attachment, originalVolume: clampVolume(v) })],
+           ['Added sound volume', attachment.addedVolume, (v: number) => setAttachment({ ...attachment, addedVolume: clampVolume(v) })]] as [string, number, (v: number) => void][]).map(([label, val, set]) =>
+          <View key={label} style={s.stepperRow}><Text style={[s.rowTitle, { flex: 1 }]}>{label}</Text>
+            <Pressable style={s.stepBtn} onPress={() => set(val - 0.1)} accessibilityLabel={`${label} down`}><Text style={s.stepBtnText}>−</Text></Pressable>
+            <Text style={s.stepVal}>{Math.round(val * 100)}%</Text>
+            <Pressable style={s.stepBtn} onPress={() => set(val + 0.1)} accessibilityLabel={`${label} up`}><Text style={s.stepBtnText}>+</Text></Pressable></View>)}
+        <View style={s.volumeBar}><View style={[s.volumeFill, { width: `${Math.round(attachment.addedVolume * 100)}%` }]} /></View>
+      </View>; })()}
+      <Text style={s.section}>🎙️ Record an Original Sound</Text>
+      <Text style={s.pageSub}>Real microphone recording on this phone. It stays on this device in the prototype — nothing uploads. Unreviewed audio never enters Kids Mode.</Text>
+      <TextInput style={s.input} placeholder="Original sound title (e.g. My porch riff)" placeholderTextColor={MUTED} value={recordTitle} onChangeText={setRecordTitle} maxLength={60} />
+      {recorderState.isRecording
+        ? <Pressable style={[s.primaryBtn, { backgroundColor: '#7f1d1d' }]} onPress={stopRecording} accessibilityLabel="Stop recording original sound">
+            <Text style={s.primaryBtnText}>■ Stop Recording · {Math.round((recorderState.durationMillis || 0) / 1000)}s</Text></Pressable>
+        : <Pressable style={s.ghostBtn} onPress={startRecording} accessibilityLabel="Record original sound with microphone">
+            <Text style={s.ghostBtnText}>🎙️ Record Original Sound</Text></Pressable>}
+      {!!recordedUri && <View style={s.soundEditCard}>
+        <Text style={s.rowTitle}>Recording ready · {recordedSecs.toFixed(1)}s</Text>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+          <Pressable style={[s.followPill, { paddingHorizontal: 18, paddingVertical: 11 }]} onPress={() => playPreview({ id: 'recorded-preview', title: recordTitle || 'My Original Sound', creator: accountHandle, category: 'Voices', genre: 'Original', mood: 'Personal', durationSec: recordedSecs, uses: 0, rights: 'original_creator', kidsStatus: 'pending', uri: recordedUri, demo: false })}
+            accessibilityLabel="Preview my recording"><Text style={s.followPillText}>{playingSoundId === 'recorded-preview' ? '■ Stop' : '▶ Preview'}</Text></Pressable>
+          <Pressable style={[s.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={saveOriginalSound} accessibilityLabel="Save original sound and attach to reel">
+            <Text style={s.primaryBtnText}>Save & Attach Original Sound</Text></Pressable>
+        </View></View>}
       <Text style={s.section}>Is this AI or Real?</Text>
       <Text style={s.pageSub}>Required. Your choice decides which feed it can appear in.</Text>
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -738,14 +934,17 @@ function RipGoApp() {
       </View>
       <Text style={s.section}>Caption</Text>
       <TextInput style={[s.input, { marginTop: 6 }]} placeholder="Say something about this reel…" placeholderTextColor={MUTED} value={createTitle} onChangeText={setCreateTitle} maxLength={120} returnKeyType="done" />
-      <Text style={s.captionCount}>{createTitle.length}/120</Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Pressable onPress={() => { setEmojiTarget('caption'); openSheet('emoji'); }} accessibilityLabel="Add emoji to caption" hitSlop={8}>
+          <Text style={{ fontSize: 24 }}>😀</Text></Pressable>
+        <Text style={s.captionCount}>{createTitle.length}/120</Text></View>
       <View style={[s.publishState, createKind && s.publishStateReady]}>
         <Icon name={createKind ? 'check' : 'star'} size={18} color={createKind ? RED : MUTED} />
         <Text style={[s.rowSub, { flex: 1, marginTop: 0 }]}>{createKind ? `Ready — this adds a local demo reel to ${createKind} Reels only. No video is uploaded.` : 'Choose AI or Real above to enable the demo.'}</Text>
       </View>
       <Pressable style={[s.primaryBtn, !createKind && s.primaryBtnDisabled]} accessibilityState={{ disabled: !createKind }} onPress={() => {
         if (!createKind) { Alert.alert('Pick AI or Real first', 'Every RipGo reel must be clearly labeled so AI and Real never mix.'); return; }
-        const reel: Reel = { id: 'u' + Date.now(), kind: createKind, creator: '@you', title: createTitle || 'My demo RipGo reel (not uploaded)', tags: createKind === 'AI' ? '#AI #MyCreation' : '#Real #MyVideo', likes: 0, comments: 0, shares: 0, poster: U(createKind === 'AI' ? 'photo-1542751371-adc38448a05e' : 'photo-1519046904884-53103b34b206'), uri: createKind === 'AI' ? V(35333) : V(44404) };
+        const reel: Reel = { id: 'u' + Date.now(), kind: createKind, creator: accountHandle, title: createTitle || 'My demo RipGo reel (not uploaded)', tags: createKind === 'AI' ? '#AI #MyCreation' : '#Real #MyVideo', likes: 0, comments: 0, shares: 0, poster: U(createKind === 'AI' ? 'photo-1542751371-adc38448a05e' : 'photo-1519046904884-53103b34b206'), uri: createKind === 'AI' ? V(35333) : V(44404), soundId: attachment?.soundId }; if (attachment) setSounds(prev => prev.map(x => x.id === attachment.soundId ? { ...x, uses: x.uses + 1 } : x));
         kidsBackend.submitVideo({ id: reel.id, creatorId: '@you', title: reel.title, category: 'Animation', creatorLabels: [createKind], kidSafe: true }); bumpKids();
         setReels([reel, ...reels]); setCreateTitle(''); setCreateKind(null); switchFeed(createKind === 'AI' ? 'AI Reels' : 'Real Reels'); positions.current[createKind === 'AI' ? 'AI Reels' : 'Real Reels'] = 0; setActive(0); setTab('Home');
         Alert.alert('Demo reel added — not uploaded', `A sample ${createKind} reel using stock demo footage is at the top of the ${createKind} Reels feed on this device only. No real video was uploaded or published. For Kids Mode it starts as Pending Review — creators cannot approve their own videos. Red Star creators can receive gifts from their first eligible video; fan clubs and exclusives do not require Red Star.`);
@@ -782,7 +981,7 @@ function RipGoApp() {
             <Text style={s.ghostBtnText}>Settings</Text></Pressable>}
           {!kids && !isOwnProfile && <Pressable style={[s.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={() => toggleSet(following, setFollowing, pc.handle)}>
             <Text style={s.primaryBtnText}>{following.has(pc.handle) ? '✓ Following' : 'Follow'}</Text></Pressable>}
-          {!kids && !isOwnProfile && <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 0 }]} onPress={() => Alert.alert('Message (sample)', `Messaging ${pc.handle} is simulated. Kids Mode has no messages at all.`)}><Text style={s.ghostBtnText}>Message</Text></Pressable>}
+          {!kids && !isOwnProfile && <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 0 }]} onPress={() => { setMessageWith(pc.handle); openSheet('messages'); }} accessibilityLabel={`Message ${pc.handle} simulated`}><Text style={s.ghostBtnText}>Message</Text></Pressable>}
         </View>
       </View>
       {!kids && !isOwnProfile && <View style={s.supportCard}>
@@ -816,6 +1015,7 @@ function RipGoApp() {
         <SettingRow icon="star" title="My Fan Club" sub={`${ownClubMembers} members · ${money(ownClubPrice)}/month · you set the price`} onPress={() => setBusinessPage('fanclub')} />
         <SettingRow icon="lock" title="Paid Exclusive Content" sub={`${ownExclusives.length} listings · sell videos & collections`} onPress={() => setBusinessPage('exclusives')} />
         <SettingRow icon="gift" title="Brand Partnerships" sub="Work directly with businesses, always disclosed" onPress={() => setBusinessPage('partnerships')} />
+        <SettingRow icon="music" title="My Sounds & Music" sub="Original sounds, sound library, submit your music" onPress={() => { setSoundPickMode(false); setSoundsOpen(true); }} />
         <SettingRow icon="star" title={redStar ? 'Red Star Member ★' : 'Red Star Membership'} sub={redStar ? 'Active · $0.50/month simulated · no algorithmic priority' : '$0.50/month · required to receive gifts'} onPress={() => setBusinessPage('redstar')} />
       </>}
       {!kids && isOwnProfile && <Pressable style={s.creatorRow} onPress={() => openSheet('collections')}>
@@ -937,6 +1137,111 @@ function RipGoApp() {
         </>}
       </ScrollView>
     </View>}
+
+    {!kids && soundsOpen && <View style={s.settingsOverlay} accessibilityLabel="RipGo Sound Library">
+      <View style={s.settingsHeader}>
+        <Pressable style={s.closeBtn} accessibilityLabel="Close Sound Library" onPress={() => { stopPreview(); setSoundsOpen(false); }}>
+          <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>×</Text></Pressable>
+        <Text style={s.settingsTitle}>{soundPickMode ? 'Add Sound' : '🎵 Sound Library'}</Text>
+        <View style={{ width: 40 }} />
+      </View>
+      <ScrollView contentContainerStyle={s.settingsPage} keyboardShouldPersistTaps="handled">
+        <Text style={s.rowSub}>Original demo audio and creator originals only. No commercial copyrighted songs, and nothing downloaded from TikTok, YouTube or any other platform. Licensed music can be added later through RipGo's licensing system without rebuilding Sounds. Trending is by uses — nobody can buy placement or algorithmic priority. RipGo stays ad-free.</Text>
+        <TextInput style={s.input} placeholder="Search sounds, creators, genres, moods" placeholderTextColor={MUTED} value={soundQuery} onChangeText={setSoundQuery} accessibilityLabel="Search sounds" />
+        <View style={s.chipRow}>{(['All', ...SOUND_CATEGORIES] as const).map(c =>
+          <Pressable key={c} onPress={() => setSoundCategory(c)} style={[s.chip, soundCategory === c && s.chipOn]} accessibilityState={{ selected: soundCategory === c }}>
+            <Text style={s.chipText}>{c}</Text></Pressable>)}</View>
+        <Text style={s.section}>Genre</Text>
+        <View style={s.chipRow}>{['All', ...soundGenres(sounds)].map(g =>
+          <Pressable key={g} onPress={() => setSoundGenre(g)} style={[s.chip, soundGenre === g && s.chipOn]} accessibilityState={{ selected: soundGenre === g }}>
+            <Text style={s.chipText}>{g}</Text></Pressable>)}</View>
+        <Text style={s.section}>Mood</Text>
+        <View style={s.chipRow}>{['All', ...soundMoods(sounds)].map(m =>
+          <Pressable key={m} onPress={() => setSoundMood(m)} style={[s.chip, soundMood === m && s.chipOn]} accessibilityState={{ selected: soundMood === m }}>
+            <Text style={s.chipText}>{m}</Text></Pressable>)}</View>
+        <Text style={s.section}>🔥 Trending Sounds</Text>
+        {trendingSounds(sounds, 5).map(snd =>
+          <Pressable key={snd.id} style={s.creatorRow} onPress={() => setSoundPageId(snd.id)} accessibilityLabel={`Open sound page for ${snd.title}`}>
+            <View style={s.notifIcon}><Icon name="music" size={20} color={RED} /></View>
+            <View style={{ flex: 1 }}><Text style={s.rowTitle}>{snd.title}</Text>
+              <Text style={s.rowSub}>{snd.creator} · {fmt(snd.uses)} sample uses · {snd.category}</Text></View>
+            <Pressable style={s.followPill} onPress={() => playPreview(snd)} accessibilityLabel={`${playingSoundId === snd.id ? 'Stop' : 'Preview'} ${snd.title}`}>
+              <Text style={s.followPillText}>{playingSoundId === snd.id ? '■ Stop' : '▶ Play'}</Text></Pressable>
+          </Pressable>)}
+        <Text style={s.section}>All sounds</Text>
+        {searchSounds(sounds, soundQuery, { category: soundCategory, genre: soundGenre, mood: soundMood }).map(snd =>
+          <View key={snd.id} style={s.creatorRow}>
+            <Pressable style={{ flex: 1 }} onPress={() => setSoundPageId(snd.id)} accessibilityLabel={`Open sound page for ${snd.title}`}>
+              <Text style={s.rowTitle}>{snd.title}</Text>
+              <Text style={s.rowSub}>{snd.creator} · {snd.category} · {snd.genre} · {snd.mood} · {snd.durationSec}s · {fmt(snd.uses)} sample uses{snd.demo ? ' · demo audio' : ''}{snd.kidsStatus === 'approved' ? ' · Kids-approved demo' : ''}</Text>
+            </Pressable>
+            <Pressable style={s.followPill} onPress={() => playPreview(snd)} accessibilityLabel={`${playingSoundId === snd.id ? 'Stop' : 'Preview'} ${snd.title}`}>
+              <Text style={s.followPillText}>{playingSoundId === snd.id ? '■' : '▶'}</Text></Pressable>
+            <Pressable style={[s.followPill, { backgroundColor: '#26262a' }]} onPress={() => pickSound(snd)} accessibilityLabel={`Use ${snd.title} in my reel`}>
+              <Text style={s.followPillText}>Use</Text></Pressable>
+          </View>)}
+        {searchSounds(sounds, soundQuery, { category: soundCategory, genre: soundGenre, mood: soundMood }).length === 0 &&
+          <Text style={s.rowSub}>No usable sounds match. Reported, taken-down and rights-pending audio is never offered here.</Text>}
+        <Text style={s.section}>🎤 Creator Music — submit your original music</Text>
+        <Text style={s.rowSub}>Independent musicians: submit original music for RipGo review. Submissions start as Pending Review — you cannot clear your own music, other creators cannot use it yet, and it never enters Kids Mode until rights and moderation are verified. In production you will manage permissions (allow/restrict uses, territories, takedown) from your artist page. No payment or license purchase in this prototype.</Text>
+        <TextInput style={s.input} placeholder="Track title" placeholderTextColor={MUTED} value={musicTitle} onChangeText={setMusicTitle} maxLength={80} />
+        <TextInput style={s.input} placeholder="Genre" placeholderTextColor={MUTED} value={musicGenre} onChangeText={setMusicGenre} maxLength={40} />
+        <Toggle label="I own or control the rights" sub="Required. Commercial songs you do not control cannot be submitted." value={musicRights} onChange={setMusicRights} />
+        <Pressable style={s.primaryBtn} accessibilityLabel="Submit my music for RipGo review" onPress={() => {
+          const res = submitCreatorMusic({ title: musicTitle, creator: accountHandle, genre: musicGenre, ownsRights: musicRights });
+          if (!res.ok || !res.sound) { Alert.alert('Cannot submit yet', res.error || 'Check the form and try again.'); return; }
+          setSubmittedMusic(prev => [res.sound!, ...prev]); setMusicTitle(''); setMusicRights(false);
+          Alert.alert('Music submitted for review (prototype)', `“${res.sound.title}” is Pending Review on this device only — nothing was uploaded. It is not usable by other creators and stays out of Kids Mode until RipGo verifies rights and moderation.`);
+        }}><Text style={s.primaryBtnText}>Submit Music for Review</Text></Pressable>
+        {submittedMusic.map(m =>
+          <View key={m.id} style={s.creatorRow}><View style={{ flex: 1 }}>
+            <Text style={s.rowTitle}>{m.title}</Text>
+            <Text style={s.rowSub}>{m.creator} · {m.genre} · {SOUND_RIGHTS_LABEL[m.rights]}</Text></View></View>)}
+        <Text style={s.section}>Copyright</Text>
+        <Text style={s.rowSub}>Hear your work used without permission? Open any sound page and tap Report Copyright. Reported audio is pulled from use and Kids Mode immediately while RipGo reviews, and confirmed violations are taken down.</Text>
+      </ScrollView>
+    </View>}
+
+    {!kids && soundPageId && soundOf(soundPageId) && (() => { const snd = soundOf(soundPageId)!; const usedIn = videosUsingSound(visible, snd.id); return <View style={s.settingsOverlay} accessibilityLabel={`Sound page ${snd.title}`}>
+      <View style={s.settingsHeader}>
+        <Pressable style={s.closeBtn} accessibilityLabel="Close sound page" onPress={() => { stopPreview(); setSoundPageId(null); }}>
+          <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>×</Text></Pressable>
+        <Text style={s.settingsTitle}>🎵 Sound</Text>
+        <View style={{ width: 40 }} />
+      </View>
+      <ScrollView contentContainerStyle={s.settingsPage}>
+        <View style={{ alignItems: 'center', paddingVertical: 10 }}>
+          <View style={[s.createIcon, { width: 84, height: 84, borderRadius: 42 }]}><Icon name="music" size={40} color={RED} /></View>
+          <Text style={[s.profileHandle, { textAlign: 'center' }]}>{snd.title}</Text>
+          <Text style={s.rowSub}>Original sound by {snd.creator}</Text>
+          <Text style={s.sampleLabelDark}>{snd.demo ? 'DEMO AUDIO · ORIGINAL' : 'CREATOR ORIGINAL'}</Text>
+        </View>
+        <View style={s.statsRow}>
+          <Stat n={fmt(snd.uses)} l="Sample Uses" /><Stat n={`${snd.durationSec}s`} l="Length" /><Stat n={snd.category} l="Category" />
+        </View>
+        <Text style={[s.rowSub, { textAlign: 'center', marginTop: 12 }]}>{snd.genre} · {snd.mood} mood</Text>
+        <Text style={[s.rowSub, { textAlign: 'center' }]}>{SOUND_RIGHTS_LABEL[snd.rights]}</Text>
+        <Text style={[s.rowSub, { textAlign: 'center' }]}>{snd.kidsStatus === 'approved' ? 'Approved for Kids Mode in this demo.' : 'Not approved for Kids Mode — unreviewed audio stays out.'}</Text>
+        <Pressable style={s.primaryBtn} onPress={() => playPreview(snd)} accessibilityLabel={`${playingSoundId === snd.id ? 'Stop' : 'Preview'} ${snd.title}`}>
+          <Text style={s.primaryBtnText}>{playingSoundId === snd.id ? '■ Stop Preview' : '▶ Preview Sound'}</Text></Pressable>
+        <Pressable style={s.ghostBtn} onPress={() => pickSound(snd)} accessibilityLabel={`Use ${snd.title} in my reel`}>
+          <Text style={s.ghostBtnText}>Use This Sound</Text></Pressable>
+        <Text style={s.section}>Videos using this sound</Text>
+        {usedIn.length === 0
+          ? <Text style={s.rowSub}>No sample videos use this sound yet. Be the first — tap Use This Sound.</Text>
+          : <View style={s.tileGrid}>{usedIn.map(r =>
+            <Pressable key={r.id} style={s.tile} onPress={() => { setSoundPageId(null); switchFeed(r.kind === 'AI' ? 'AI Reels' : 'Real Reels'); setTab('Home'); }} accessibilityLabel={r.title}>
+              <Thumb uri={thumbOf(r.poster)} seed={r.id} style={s.tileImg} />
+              <View style={[s.tileBadge, r.kind === 'Real' && s.tileBadgeReal]}><Text style={[s.tileBadgeText, r.kind === 'Real' && { color: '#000' }]}>{r.kind === 'AI' ? 'AI' : 'REAL'}</Text></View>
+              <View style={s.tileMeta}><Icon name="play" size={12} filled /><Text style={s.tileMetaText}>{fmt(r.likes)}</Text></View>
+            </Pressable>)}</View>}
+        <Pressable style={s.ghostBtn} accessibilityLabel={`Report copyright for ${snd.title}`} onPress={() => {
+          setSounds(prev => reportSound(prev, snd.id)); stopPreview(); setSoundPageId(null);
+          Alert.alert('Copyright report filed (prototype)', `“${snd.title}” was pulled from the library and Kids Mode immediately while RipGo reviews. Confirmed violations are taken down. No real report left this phone.`);
+        }}><Text style={[s.ghostBtnText, { color: RED }]}>Report Copyright</Text></Pressable>
+      </ScrollView>
+    </View>; })()}
+
     {!kids && giftAnim && <View style={s.giftAnimWrap} pointerEvents="none">
       {Array.from({ length: 14 }).map((_, i) =>
         <Animated.View key={i} style={{ position: 'absolute', bottom: 150, left: 24 + ((i * 53) % Math.max(60, W - 80)),
@@ -947,12 +1252,103 @@ function RipGoApp() {
         </Animated.View>)}
       {!!giftToast && <View style={s.giftToast}><Text style={s.giftToastTitle}>{giftAnim.qty > 1 ? `${giftAnim.qty} × ` : ''}{giftAnim.label} sent (simulated)</Text><Text style={s.rowSub}>{giftToast}</Text></View>}
     </View>}
+
+    {!kids && sheet === 'reactions' && sheetReel && <Sheet title="React to this video" onClose={() => setSheet(null)}>
+      <Text style={s.rowSub}>Tap a reaction to add it, tap it again to remove it. Counts are sample data in this prototype.</Text>
+      <View style={s.reactionRow}>{QUICK_REACTIONS.map(e => { const r = reactionsFor(reactionState, sheetReel.id); return (
+        <Pressable key={e} style={[s.reactionBtn, r.mine === e && s.reactionBtnOn]}
+          onPress={() => setReactionState(prev => toggleReaction(prev, sheetReel.id, e))}
+          accessibilityLabel={`React ${e}, ${fmt(r.counts[e] || 0)} reactions`} accessibilityState={{ selected: r.mine === e }}>
+          <Text style={{ fontSize: 30 }}>{e}</Text>
+          <Text style={s.reactionCount}>{fmt(r.counts[e] || 0)}</Text>
+        </Pressable>); })}</View>
+      <Pressable style={s.ghostBtn} onPress={() => { setEmojiTarget('comment'); setSheet('emoji'); }} accessibilityLabel="Open full emoji picker">
+        <Text style={s.ghostBtnText}>😀 More Emojis</Text></Pressable>
+      <Pressable style={s.ghostBtn} onPress={() => { setStickerTarget('comment'); setSheet('stickers'); }} accessibilityLabel="Send a RipGo sticker in comments">
+        <Text style={s.ghostBtnText}>Send a RipGo Sticker</Text></Pressable>
+    </Sheet>}
+
+    {!kids && sheet === 'emoji' && <Sheet title="😀 Emoji Picker" onClose={() => setSheet(emojiTarget === 'comment' && sheetReel ? 'comments' : emojiTarget === 'message' ? 'messages' : null)}>
+      <Text style={s.rowSub}>Standard Unicode emojis, rendered by your phone. Tap to add to your {emojiTarget}.</Text>
+      <View style={s.chipRow}>{EMOJI_CATEGORIES.map(c =>
+        <Pressable key={c.name} onPress={() => setEmojiCategory(c.name)} style={[s.chip, emojiCategory === c.name && s.chipOn]}
+          accessibilityLabel={`${c.name} emojis`} accessibilityState={{ selected: emojiCategory === c.name }}>
+          <Text style={s.chipText}>{c.icon} {c.name}</Text></Pressable>)}</View>
+      <View style={s.emojiGrid}>{(EMOJI_CATEGORIES.find(c => c.name === emojiCategory) || EMOJI_CATEGORIES[0]).emojis.map(e =>
+        <Pressable key={e} style={s.emojiBtn} accessibilityLabel={`Add emoji ${e}`} onPress={() => {
+          if (emojiTarget === 'comment') setCommentText(t => appendEmoji(t, e, 300));
+          else if (emojiTarget === 'message') setMessageText(t => appendEmoji(t, e, 300));
+          else setCreateTitle(t => appendEmoji(t, e, 120));
+        }}><Text style={{ fontSize: 30 }}>{e}</Text></Pressable>)}</View>
+      <Text style={[s.rowSub, { marginTop: 12 }]}>Preview: {emojiTarget === 'comment' ? commentText : emojiTarget === 'message' ? messageText : createTitle}</Text>
+      <Pressable style={s.primaryBtn} onPress={() => setSheet(emojiTarget === 'comment' && sheetReel ? 'comments' : emojiTarget === 'message' ? 'messages' : null)}>
+        <Text style={s.primaryBtnText}>Done</Text></Pressable>
+    </Sheet>}
+
+    {!kids && sheet === 'stickers' && <Sheet title="RipGo Stickers" onClose={() => setSheet(stickerTarget === 'comment' && sheetReel ? 'comments' : 'messages')}>
+      <Text style={s.rowSub}>Original RipGo sticker packs. Animated stickers pulse. Tap one to send it in {stickerTarget === 'comment' ? 'comments' : 'your message'}.</Text>
+      <View style={s.chipRow}>{STICKER_PACKS.map(pack =>
+        <Pressable key={pack.name} onPress={() => setStickerPackName(pack.name)} style={[s.chip, stickerPackName === pack.name && s.chipOn]}
+          accessibilityLabel={`${pack.name} sticker pack`} accessibilityState={{ selected: stickerPackName === pack.name }}>
+          <Text style={s.chipText}>{pack.name}</Text></Pressable>)}</View>
+      <View style={s.stickerGrid}>{(STICKER_PACKS.find(pack => pack.name === stickerPackName) || STICKER_PACKS[0]).stickers.map(st =>
+        <Pressable key={st.id} style={s.stickerBtn} onPress={() => sendSticker(st)}
+          accessibilityLabel={`Send sticker ${st.label}${st.animated ? ', animated' : ''}`}>
+          <AnimatedSticker glyph={st.glyph} animated={st.animated} />
+          <Text style={s.stickerLabel} numberOfLines={2}>{st.label}{st.animated ? ' · animated' : ''}</Text>
+        </Pressable>)}</View>
+      <Text style={s.section}>🎨 Creator stickers</Text>
+      <Text style={s.rowSub}>Creators will be able to make and submit their own sticker packs. Submissions start as Pending Review and are never auto-published. A future sticker marketplace needs moderation and rights checks first — no paid sticker purchases yet, and nothing here charges money.</Text>
+      <TextInput style={s.input} placeholder="Your sticker pack name" placeholderTextColor={MUTED} value={newPackName} onChangeText={setNewPackName} maxLength={50} />
+      <Toggle label="The artwork is mine or licensed to me" sub="Required for creator sticker submissions." value={newPackRights} onChange={setNewPackRights} />
+      <Pressable style={s.primaryBtn} accessibilityLabel="Submit my sticker pack for review" onPress={() => {
+        const res = submitStickerPack({ packName: newPackName, creator: accountHandle, ownsArt: newPackRights });
+        if (!res.ok) { Alert.alert('Cannot submit yet', res.error || 'Check the form and try again.'); return; }
+        setSubmittedPacks(prev => [newPackName.trim(), ...prev]); setNewPackName(''); setNewPackRights(false);
+        Alert.alert('Sticker pack submitted (prototype)', 'Your pack is Pending Review on this device only — nothing was uploaded, published or sold.');
+      }}><Text style={s.primaryBtnText}>Submit Sticker Pack for Review</Text></Pressable>
+      {submittedPacks.map(n => <Text key={n} style={s.rowSub}>• {n} — Pending Review</Text>)}
+    </Sheet>}
+
+    {!kids && sheet === 'messages' && messageWith && <Sheet title={`Message ${messageWith} (simulated)`} onClose={() => setSheet(null)}>
+      <Text style={s.rowSub}>Simulated messages with a sample creator. Nothing is sent anywhere. Kids Mode has no messages at all.</Text>
+      {(messages[messageWith] || []).length === 0 && <Text style={[s.rowSub, { marginTop: 12 }]}>No messages yet — say hi with text, an emoji, or a RipGo sticker.</Text>}
+      {(messages[messageWith] || []).map((m, i) =>
+        <View key={i} style={[s.commentRow, m.from === '@you' && { borderColor: 'rgba(255,30,45,.6)' }]}>
+          <Text style={s.rowTitle}>{m.from}</Text>
+          {m.sticker
+            ? <View style={{ alignItems: 'flex-start' }}><AnimatedSticker glyph={m.sticker.glyph} animated={m.sticker.animated} big />
+                <Text style={s.stickerLabel}>{m.sticker.label} sticker</Text></View>
+            : <Text style={{ color: '#eee', fontSize: 16 }}>{m.text}</Text>}
+        </View>)}
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, alignItems: 'center' }}>
+        <Pressable onPress={() => { setEmojiTarget('message'); setSheet('emoji'); }} accessibilityLabel="Add emoji to message" hitSlop={8}>
+          <Text style={{ fontSize: 26 }}>😀</Text></Pressable>
+        <Pressable onPress={() => { setStickerTarget('message'); setSheet('stickers'); }} accessibilityLabel="Send a RipGo sticker in message" hitSlop={8}>
+          <Text style={{ fontSize: 26 }}>🎉</Text></Pressable>
+        <TextInput style={[s.input, { flex: 1, marginTop: 0 }]} placeholder="Message…" placeholderTextColor={MUTED} value={messageText} onChangeText={setMessageText} maxLength={300} />
+        <Pressable style={[s.primaryBtn, { marginTop: 0, paddingHorizontal: 18 }]} accessibilityLabel="Send simulated message" onPress={() => {
+          if (!messageText.trim()) return;
+          setMessages(prev => ({ ...prev, [messageWith]: [...(prev[messageWith] || []), { from: '@you', text: messageText.trim() }] }));
+          setMessageText('');
+        }}><Text style={s.primaryBtnText}>Send</Text></Pressable>
+      </View>
+    </Sheet>}
+
     {!kids && sheet === 'comments' && sheetReel && <Sheet title={`Sample comments · ${sheetReel.creator}`} onClose={() => setSheet(null)}>
       <Text style={s.rowSub}>Fake demo accounts and sample comments. Posting here stays in this prototype session.</Text>
       {[...(comments[sheetReel.id] || []), { author: '@clipfan', text: 'This is exactly why I opened RipGo 🔥' }, { author: '@wanderer.mae', text: sheetReel.kind === 'AI' ? 'The AI label makes this easy to trust.' : 'Real and it shows. Beautiful.' }].map((c, i) =>
-        <View key={i} style={s.commentRow}><Text style={s.rowTitle}>{c.author}</Text><Text style={{ color: '#eee' }}>{c.text}</Text></View>)}
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-        <TextInput style={[s.input, { flex: 1 }]} placeholder="Add a comment…" placeholderTextColor={MUTED} value={commentText} onChangeText={setCommentText} />
+        <View key={i} style={s.commentRow}><Text style={s.rowTitle}>{c.author}</Text>
+          {(c as any).sticker
+            ? <View style={{ alignItems: 'flex-start' }}><AnimatedSticker glyph={(c as any).sticker.glyph} animated={(c as any).sticker.animated} big />
+                <Text style={s.stickerLabel}>{(c as any).sticker.label} sticker</Text></View>
+            : <Text style={{ color: '#eee' }}>{c.text}</Text>}</View>)}
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'center' }}>
+        <Pressable onPress={() => { setEmojiTarget('comment'); setSheet('emoji'); }} accessibilityLabel="Add emoji to comment" hitSlop={8}>
+          <Text style={{ fontSize: 26 }}>😀</Text></Pressable>
+        <Pressable onPress={() => { setStickerTarget('comment'); setSheet('stickers'); }} accessibilityLabel="Send a RipGo sticker in comments" hitSlop={8}>
+          <Text style={{ fontSize: 26 }}>🎉</Text></Pressable>
+        <TextInput style={[s.input, { flex: 1, marginTop: 0 }]} placeholder="Add a comment…" placeholderTextColor={MUTED} value={commentText} onChangeText={setCommentText} maxLength={300} />
         <Pressable style={[s.primaryBtn, { marginTop: 0, paddingHorizontal: 18 }]} onPress={() => {
           if (!commentText.trim()) return;
           setComments({ ...comments, [sheetReel.id]: [{ author: '@you', text: commentText.trim() }, ...(comments[sheetReel.id] || [])] }); setCommentText('');
@@ -1580,6 +1976,24 @@ const s = StyleSheet.create({
   noticeText: { color: '#fff', fontSize: 14, fontWeight: '700', lineHeight: 19 },
   sampleLabel: { color: '#fff', fontSize: 10, fontWeight: '900', letterSpacing: 1, marginTop: 7, textShadowColor: 'rgba(0,0,0,.92)', textShadowRadius: 7, textShadowOffset: { width: 0, height: 1 } },
   sampleLabelDark: { color: RED, fontSize: 10, fontWeight: '900', letterSpacing: 1.1, marginTop: 10 },
+  soundLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: 'rgba(0,0,0,.45)', borderWidth: 1, borderColor: 'rgba(255,255,255,.35)', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6 },
+  soundLineText: { color: '#fff', fontSize: 13, fontWeight: '700', flexShrink: 1, textShadowColor: 'rgba(0,0,0,.9)', textShadowRadius: 5, textShadowOffset: { width: 0, height: 1 } },
+  soundEditCard: { backgroundColor: CARD, borderWidth: 1, borderColor: 'rgba(255,30,45,.55)', borderRadius: 16, padding: 16, marginTop: 12 },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
+  stepBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: CARD2, borderWidth: 1, borderColor: LINE, alignItems: 'center', justifyContent: 'center' },
+  stepBtnText: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  stepVal: { color: '#fff', fontSize: 16, fontWeight: '800', minWidth: 52, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  volumeBar: { height: 8, borderRadius: 4, backgroundColor: '#26262a', marginTop: 16, overflow: 'hidden' },
+  volumeFill: { height: '100%', backgroundColor: RED, borderRadius: 4 },
+  reactionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 14, justifyContent: 'space-between' },
+  reactionBtn: { width: (W - 90) / 3, minHeight: 84, backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10 },
+  reactionBtnOn: { borderColor: RED, borderWidth: 2, backgroundColor: 'rgba(255,30,45,.12)' },
+  reactionCount: { color: '#fff', fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  emojiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 },
+  emojiBtn: { width: (W - 76) / 5, minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: CARD },
+  stickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
+  stickerBtn: { width: (W - 70) / 3, minHeight: 104, backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 8 },
+  stickerLabel: { color: MUTED, fontSize: 11, fontWeight: '700', textAlign: 'center' },
 
 });
 

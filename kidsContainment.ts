@@ -42,6 +42,11 @@ export const KIDS_RESTRICTED_SURFACES = [
   'activity',
   'explore',
   'create',
+  'sounds',
+  'soundPage',
+  'reactions',
+  'emojiPicker',
+  'stickers',
 ] as const;
 
 export type KidsRestrictedSurface = (typeof KIDS_RESTRICTED_SURFACES)[number];

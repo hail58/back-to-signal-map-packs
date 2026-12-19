@@ -85,3 +85,6 @@ node scripts/test-web-entry.mjs
 ```
 
 Exact results for the committed pass are reported with the commit link.
+
+## Kids Mode containment follow-up (Dec 19, 2026 iPhone test)
+Shane's iPhone test found Explore/Profile reachable and Create/Activity only alert-blocked in Kids Mode. Fixed: tab bar hidden entirely in Kids Mode; all navigation resolves through `kidsContainment.ts` (`resolveTab`) and rendering uses `effectiveTab`, so Explore/Create/Activity/Profile cannot surface even from stale state; kids feed is `kidSafeOnly` regardless of feed selection; sheets, settings and business overlays cannot render or open in Kids Mode; creator-profile tap and save/collections rail are inert/hidden. Regression coverage: `scripts/test-kids-containment.mjs` (every restricted tab and route). Parent Exit remains PIN-protected.

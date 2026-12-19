@@ -24,10 +24,11 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-kids-pin.mjs && node scripts/test-gift-eligibility.mjs && node scripts/test-web-entry.mjs",
+    "test": "node scripts/test-kids-pin.mjs && node scripts/test-kids-containment.mjs && node scripts/test-gift-eligibility.mjs && node scripts/test-web-entry.mjs",
     "test:kids": "node scripts/test-kids-pin.mjs",
     "test:gifts": "node scripts/test-gift-eligibility.mjs",
-    "test:web-entry": "node scripts/test-web-entry.mjs"
+    "test:web-entry": "node scripts/test-web-entry.mjs",
+    "test:kids-containment": "node scripts/test-kids-containment.mjs"
   },
   "version": "0.1.0"
 }

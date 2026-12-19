@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { attemptKidsPin, cancelKidsPinExit } from './kidsPin';
+import { resolveTab, canOpenSurface, kidSafeOnly, type RipGoTab } from './kidsContainment';
 import { SimulatedGiftBackend, splitMath, splitDetail, giftMath, giftDetail, moneyExact, type FeeChannel } from './giftBackend';
 
 const { width: WIN_W, height: H } = Dimensions.get('window');
@@ -229,7 +230,7 @@ function ReelCardShell({ reel, height, liked, saved, following, kids, redStar, g
       </Pressable>
       <View style={[s.kindBadge, reel.kind === 'AI' ? s.kindAI : s.kindReal]}><Text style={[s.kindText, reel.kind === 'Real' && { color: '#000' }]}>{reel.kind === 'AI' ? 'AI REEL' : 'REAL REEL'}</Text></View>
       <View style={s.caption}>
-        <Pressable onPress={onCreator} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Pressable onPress={kids ? undefined : onCreator} disabled={!!kids} accessibilityLabel={kids ? 'Creator profile hidden in Kids Mode' : `Open ${reel.creator} profile`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Thumb uri={thumbOf(c.avatar)} seed={c.handle} style={s.avatarSm} />
           <Text style={s.creatorName}>{reel.creator}</Text>{c.verified === true && <View style={s.verified} accessibilityLabel="Verified creator"><Icon name="check" size={11} /></View>}{((reel.creator === '@you' && redStar) || CREATORS.find(c => c.handle === reel.creator)?.redStar) && <View style={s.redStarBadge}><Icon name="star" size={12} filled /></View>}
           {!kids && reel.creator !== '@you' && <Pressable onPress={onFollow} style={[s.followPill, following && s.followingPill]}><Text style={s.followPillText}>{following ? '✓ Following' : '+ Follow'}</Text></Pressable>}
@@ -245,7 +246,7 @@ function ReelCardShell({ reel, height, liked, saved, following, kids, redStar, g
           ? <RailBtn icon="gift" label="Gift" onPress={onGift} />
           : <RailBtn icon="gift" label="Gift" disabled accessibilityLabel={`Gift unavailable — ${reel.creator} needs Red Star to receive gifts`} />)}
         {!kids && <RailBtn icon="share" label={fmt(reel.shares)} onPress={onShare} />}
-        <RailBtn icon="bookmark" filled={saved} label={saved ? 'Saved' : 'Save'} onPress={onSave} small />
+        {!kids && <RailBtn icon="bookmark" filled={saved} label={saved ? 'Saved' : 'Save'} onPress={onSave} small />}
       </View>
     </View>
   );
@@ -318,7 +319,12 @@ function RipGoApp() {
     return () => clearTimeout(t);
   }, [notice]);
   const [kids, setKids] = useState(false);
-  const [tab, setTab] = useState<'Home' | 'Explore' | 'Create' | 'Activity' | 'Profile'>('Home');
+  const [tab, setTabState] = useState<RipGoTab>('Home');
+  // Kids containment: every navigation request resolves through the guard,
+  // and rendering uses effectiveTab, so stale tab state can never surface a
+  // restricted screen while Kids Mode is active.
+  const setTab = (next: RipGoTab) => setTabState(resolveTab(kids, next));
+  const effectiveTab = resolveTab(kids, tab);
   const [feed, setFeed] = useState<'Following' | 'AI Reels' | 'Real Reels'>('AI Reels');
   const [reels, setReels] = useState<Reel[]>(SAMPLE);
   const [feedH, setFeedH] = useState(H - 220);
@@ -412,22 +418,23 @@ function RipGoApp() {
 
   const visible = useMemo(() => reels.filter(r => !blocked.has(r.creator)), [reels, blocked]);
   const feedList = useMemo(() => {
-    let list = feed === 'AI Reels' ? visible.filter(r => r.kind === 'AI')
+    // Kids Mode: approved kid-safe videos only, whatever feed was selected.
+    if (kids) return kidSafeOnly(visible);
+    return feed === 'AI Reels' ? visible.filter(r => r.kind === 'AI')
       : feed === 'Real Reels' ? visible.filter(r => r.kind === 'Real')
       : visible.filter(r => following.has(r.creator));
-    if (kids) list = list.filter(r => r.kidSafe);
-    return list;
   }, [visible, feed, following, kids]);
 
   const toggleSet = (set: Set<string>, setFn: any, key: string) => { const n = new Set(set); n.has(key) ? n.delete(key) : n.add(key); setFn(n); };
-  const openSheet = (name: any, reel?: Reel) => { if (reel) setSheetReel(reel); setSheet(name); };
+  const openSheet = (name: any, reel?: Reel) => { if (kids) return; if (reel) setSheetReel(reel); setSheet(name); };
   const switchFeed = (f: typeof feed) => { positions.current[feed] = active; setFeed(f); setActive(positions.current[f] || 0); };
   // No blocking browser alert on the way into the app: on iPhone Safari a
   // window.alert() fired in the same tap that mounts the video feed can leave
   // a blank white page after dismissal. Entry confirmations use an in-app
   // notice banner instead, which also keeps the simulated sign-ins labeled.
-  const enterApp = (asKids = false, message = '') => { setKids(asKids); setScreen('app'); setTab('Home'); if (asKids) setFeed('Real Reels'); if (message) setNotice(message); };
+  const enterApp = (asKids = false, message = '') => { setKids(asKids); setScreen('app'); setTabState('Home'); setActive(0); if (asKids) { setSheet(null); setSettingsPage(null); setBusinessPage(null); setProfileOf(null); setKidsExitOpen(false); } if (message) setNotice(message); };
   const openSettings = (page: NonNullable<typeof settingsPage> = 'main') => {
+    if (!canOpenSurface(kids, 'settings')) return;
     setDraftName(accountName); setDraftHandle(accountHandle.replace('@', '')); setDraftBio(accountBio); setDraftEmail(email);
     setDeleteText(''); setSettingsPage(page);
   };
@@ -578,16 +585,18 @@ function RipGoApp() {
 
     {!!notice && <Pressable onPress={() => setNotice('')} style={s.noticeBar} accessibilityLabel="Dismiss notice"><Text style={s.noticeText}>{notice}</Text></Pressable>}
 
-    {tab === 'Home' && <View style={{ flex: 1 }} onLayout={e => { const h = e.nativeEvent.layout.height; if (h > 200) setFeedH(h); }}>
-      <View style={s.feedTabs}>
+    {effectiveTab === 'Home' && <View style={{ flex: 1 }} onLayout={e => { const h = e.nativeEvent.layout.height; if (h > 200) setFeedH(h); }}>
+      {kids
+        ? <View style={s.feedTabs}><Text style={[s.feedTabText, { color: '#fff' }]}>Kid-safe videos only</Text></View>
+        : <View style={s.feedTabs}>
         {(['Following', 'AI Reels', 'Real Reels'] as const).map(f =>
           <Pressable key={f} onPress={() => switchFeed(f)} style={[s.feedTab, feed === f && s.feedTabOn]} accessibilityState={{ selected: feed === f }}>
             <Text style={[s.feedTabText, feed === f && { color: '#fff' }]}>{f}</Text></Pressable>)}
-      </View>
+      </View>}
       {feedList.length === 0
         ? <View style={s.empty}><Text style={s.emptyTitle}>{feed === 'Following' ? 'You are not following anyone yet' : 'No reels here yet'}</Text>
             <Text style={s.rowSub}>{kids ? 'Only parent-approved kid-safe reels appear in Kids Mode.' : 'Nothing is substituted from the other feed — AI and Real stay separate.'}</Text>
-            <Pressable style={s.primaryBtn} onPress={() => switchFeed('AI Reels')}><Text style={s.primaryBtnText}>Watch AI Reels</Text></Pressable></View>
+            {!kids && <Pressable style={s.primaryBtn} onPress={() => switchFeed('AI Reels')}><Text style={s.primaryBtnText}>Watch AI Reels</Text></Pressable>}</View>
         : <FlatList key={feed + (kids ? '-kids' : '')} data={feedList} keyExtractor={r => r.id} pagingEnabled showsVerticalScrollIndicator={false} decelerationRate="fast" snapToInterval={feedH} snapToAlignment="start" disableIntervalMomentum windowSize={3} initialNumToRender={2} maxToRenderPerBatch={2}
             initialScrollIndex={Math.min(positions.current[feed] || 0, feedList.length - 1)}
             getItemLayout={(_, i) => ({ length: feedH, offset: feedH * i, index: i })}
@@ -603,7 +612,7 @@ function RipGoApp() {
               onFollow={() => toggleSet(following, setFollowing, item.creator)} />} />}
     </View>}
 
-    {tab === 'Explore' && <ScrollView contentContainerStyle={s.page}>
+    {effectiveTab === 'Explore' && <ScrollView contentContainerStyle={s.page}>
       <Text style={s.pageTitle}>Explore</Text>
       <Text style={s.pageSub}>Sample creators and demo videos only. Counts are sample data, not real engagement.</Text>
       <TextInput style={s.input} placeholder="Search creators, places, or tags" placeholderTextColor={MUTED} value={query} onChangeText={setQuery} />
@@ -635,7 +644,7 @@ function RipGoApp() {
         </Pressable>)}
     </ScrollView>}
 
-    {tab === 'Create' && <ScrollView contentContainerStyle={s.page}>
+    {effectiveTab === 'Create' && <ScrollView contentContainerStyle={s.page}>
       <Text style={s.pageTitle}>Create</Text>
       <Text style={s.pageSub}>Demo only: nothing is uploaded or recorded in this prototype. Preview how labeling works — every reel is labeled, so AI and Real never mix.</Text>
       <Pressable style={s.createCard} onPress={() => Alert.alert('Upload is demo-only', 'No file picker opens and nothing uploads in this prototype. In production you would pick a video you made; RipGo has no built-in AI video generator.')} accessibilityLabel="Upload video demo only, does not upload">
@@ -675,7 +684,7 @@ function RipGoApp() {
       <Text style={s.fine}>No built-in AI generation tools. Mislabeling AI as Real can remove a video in the full app.</Text>
     </ScrollView>}
 
-    {tab === 'Activity' && <ScrollView contentContainerStyle={s.page}>
+    {effectiveTab === 'Activity' && <ScrollView contentContainerStyle={s.page}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={s.pageTitle}>Activity</Text>
         <Pressable onPress={() => setActivity(activity.map(a => ({ ...a, read: true })))}><Text style={s.link}>Mark all read</Text></Pressable></View>
@@ -687,7 +696,7 @@ function RipGoApp() {
       <Text style={s.fine}>Sample notifications from fake demo accounts. Gifts and earnings here are simulated — no real money moves or was earned.</Text>
     </ScrollView>}
 
-    {tab === 'Profile' && <ScrollView contentContainerStyle={s.page}>
+    {effectiveTab === 'Profile' && <ScrollView contentContainerStyle={s.page}>
       <View style={{ alignItems: 'center' }}>
         <Thumb uri={thumbOf(pc.avatar)} seed={pc.handle} style={s.avatarLg} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 14 }}><Text style={[s.profileHandle, { marginTop: 0 }]}>{pc.handle}</Text>{pc.verified === true && <View style={s.verified} accessibilityLabel="Verified creator"><Icon name="check" size={12} /></View>}{((isOwnProfile && redStar) || (!isOwnProfile && pc.redStar)) && <View style={s.redStarBadge}><Icon name="star" size={13} filled /></View>}</View>
@@ -761,16 +770,16 @@ function RipGoApp() {
           </Pressable>)}</View>}
     </ScrollView>}
 
-    <View style={s.tabBar}>
+    {!kids && <View style={s.tabBar}>
       {([['Home', 'home'], ['Explore', 'compass'], ['Create', 'plus'], ['Activity', 'bell'], ['Profile', 'user']] as const).map(([t, icon]) =>
-        <Pressable key={t} style={s.tabBtn} onPress={() => { if (kids && (t === 'Create' || t === 'Activity')) { Alert.alert('Kids Mode', 'Creating and notifications are turned off in the protected Kids experience.'); return; } if (t === 'Profile') setProfileOf(null); setTab(t); }} accessibilityLabel={`${t} tab`} accessibilityState={{ selected: tab === t }}>
+        <Pressable key={t} style={s.tabBtn} onPress={() => { if (t === 'Profile') setProfileOf(null); setTab(t); }} accessibilityLabel={`${t} tab`} accessibilityState={{ selected: effectiveTab === t }}>
           {t === 'Create'
             ? <View style={s.createTab}><Icon name="plus" size={22} /></View>
-            : <Icon name={icon} size={24} color={tab === t ? '#fff' : MUTED} filled={tab === t && t === 'Home'} />}
-          <Text style={[s.tabLabel, tab === t && { color: '#fff' }]}>{t}</Text>
+            : <Icon name={icon} size={24} color={effectiveTab === t ? '#fff' : MUTED} filled={effectiveTab === t && t === 'Home'} />}
+          <Text style={[s.tabLabel, effectiveTab === t && { color: '#fff' }]}>{t}</Text>
           {t === 'Activity' && unread > 0 && <View style={s.badge}><Text style={s.badgeText}>{unread}</Text></View>}
         </Pressable>)}
-    </View>
+    </View>}
 
     {kids && kidsExitOpen && <View style={s.settingsOverlay} accessibilityLabel="Parent PIN required to exit Kids Mode">
       <ScrollView contentContainerStyle={[s.settingsPage, { paddingTop: 90 }]}>
@@ -786,7 +795,7 @@ function RipGoApp() {
       </ScrollView>
     </View>}
 
-    {giftAnim && <View style={s.giftAnimWrap} pointerEvents="none">
+    {!kids && giftAnim && <View style={s.giftAnimWrap} pointerEvents="none">
       {Array.from({ length: 14 }).map((_, i) =>
         <Animated.View key={i} style={{ position: 'absolute', bottom: 150, left: 24 + ((i * 53) % Math.max(60, W - 80)),
           opacity: giftAnimValue.interpolate({ inputRange: [0, .15, 1], outputRange: [0, 1, 0] }),
@@ -796,7 +805,7 @@ function RipGoApp() {
         </Animated.View>)}
       {!!giftToast && <View style={s.giftToast}><Text style={s.giftToastTitle}>{giftAnim.qty > 1 ? `${giftAnim.qty} × ` : ''}{giftAnim.label} sent (simulated)</Text><Text style={s.rowSub}>{giftToast}</Text></View>}
     </View>}
-    {sheet === 'comments' && sheetReel && <Sheet title={`Sample comments · ${sheetReel.creator}`} onClose={() => setSheet(null)}>
+    {!kids && sheet === 'comments' && sheetReel && <Sheet title={`Sample comments · ${sheetReel.creator}`} onClose={() => setSheet(null)}>
       <Text style={s.rowSub}>Fake demo accounts and sample comments. Posting here stays in this prototype session.</Text>
       {[...(comments[sheetReel.id] || []), { author: '@clipfan', text: 'This is exactly why I opened RipGo 🔥' }, { author: '@wanderer.mae', text: sheetReel.kind === 'AI' ? 'The AI label makes this easy to trust.' : 'Real and it shows. Beautiful.' }].map((c, i) =>
         <View key={i} style={s.commentRow}><Text style={s.rowTitle}>{c.author}</Text><Text style={{ color: '#eee' }}>{c.text}</Text></View>)}
@@ -809,7 +818,7 @@ function RipGoApp() {
       </View>
     </Sheet>}
 
-    {sheet === 'gift' && sheetReel && <Sheet title={`Send a Gift to ${sheetReel.creator}`} onClose={() => setSheet(null)}>
+    {!kids && sheet === 'gift' && sheetReel && <Sheet title={`Send a Gift to ${sheetReel.creator}`} onClose={() => setSheet(null)}>
       {!creatorCanReceiveGifts(sheetReel.creator) && <>
         <View style={s.disclosureCard}><Text style={s.disclosureLabel}>★ RED STAR REQUIRED — GIFTS BLOCKED</Text>
           <Text style={s.rowSub}>{sheetReel.creator} is a free creator without an active Red Star, so they cannot receive paid gifts — including the $0.10 Little Heart. Free creators can upload and build followers, and fan clubs and paid exclusives still work without Red Star. Once a creator activates Red Star ($0.50/month), they can receive gifts from their first eligible video with no follower minimum. No coins were charged.</Text></View>
@@ -854,14 +863,14 @@ function RipGoApp() {
       </>}
     </Sheet>}
 
-    {sheet === 'share' && sheetReel && <Sheet title="Share this reel" onClose={() => setSheet(null)}>
+    {!kids && sheet === 'share' && sheetReel && <Sheet title="Share this reel" onClose={() => setSheet(null)}>
       {['Copy link', 'Send to a friend', 'Share to…'].map(o =>
         <Pressable key={o} style={s.creatorRow} onPress={() => { setSheet(null); Alert.alert(o + ' (sample)', `ripgo.example/reel/${sheetReel.id} — sharing is simulated in the prototype.`); }}>
           <Text style={s.rowTitle}>{o}</Text></Pressable>)}
       <Pressable style={s.creatorRow} onPress={() => openSheet('report', sheetReel)}><Text style={[s.rowTitle, { color: RED }]}>Report / Block creator</Text></Pressable>
     </Sheet>}
 
-    {sheet === 'report' && sheetReel && <Sheet title={`Report ${sheetReel.creator}`} onClose={() => setSheet(null)}>
+    {!kids && sheet === 'report' && sheetReel && <Sheet title={`Report ${sheetReel.creator}`} onClose={() => setSheet(null)}>
       {['AI content labeled as Real', 'Harassment or hate', 'Dangerous behavior', 'Spam or scam', 'Copyright', 'Child safety', 'Other'].map(r =>
         <Pressable key={r} style={s.creatorRow} onPress={() => { setSheet(null); Alert.alert('Report submitted (sample)', `Reason: ${r}. No real moderation backend in the prototype.`); }}>
           <Text style={s.rowTitle}>{r}</Text></Pressable>)}
@@ -871,7 +880,7 @@ function RipGoApp() {
       }}><Text style={s.primaryBtnText}>Block {sheetReel.creator}</Text></Pressable>
     </Sheet>}
 
-    {sheet === 'save' && sheetReel && <Sheet title="Save to collection" onClose={() => setSheet(null)}>
+    {!kids && sheet === 'save' && sheetReel && <Sheet title="Save to collection" onClose={() => setSheet(null)}>
       {['Favorites', 'Watch Later', 'Inspiration'].map(col =>
         <Pressable key={col} style={s.creatorRow} onPress={() => {
           const n = new Set(saved); n.add(sheetReel.id); setSaved(n); setSheet(null);
@@ -881,14 +890,14 @@ function RipGoApp() {
         <Text style={[s.rowTitle, { color: RED }]}>Remove from collections</Text></Pressable>}
     </Sheet>}
 
-    {sheet === 'collections' && <Sheet title="My Collections" onClose={() => setSheet(null)}>
+    {!kids && sheet === 'collections' && <Sheet title="My Collections" onClose={() => setSheet(null)}>
       {['Favorites', 'Watch Later', 'Inspiration'].map(col =>
         <Pressable key={col} style={s.creatorRow} onPress={() => { setSheet(null); setProfileTab('Collections'); setTab('Profile'); }}>
           <Icon name="bookmark" size={20} /><View style={{ flex: 1 }}><Text style={s.rowTitle}>{col}</Text>
           <Text style={s.rowSub}>{saved.size} saved reels (sample)</Text></View><Text style={{ color: MUTED }}>›</Text></Pressable>)}
     </Sheet>}
 
-    {sheet === 'fanclub' && <Sheet title={`${pc.handle} Fan Club`} onClose={() => setSheet(null)}>
+    {!kids && sheet === 'fanclub' && <Sheet title={`${pc.handle} Fan Club`} onClose={() => setSheet(null)}>
       {(() => { const club = clubOf(pc.handle), member = joinedClubs.has(pc.handle); return <>
         <View style={s.earnCard}><Icon name="star" size={30} color={RED} />
           <View style={{ flex: 1 }}><Text style={s.rowSub}>Monthly membership (simulated)</Text><Text style={s.earnBig}>{money(club.price)}<Text style={{ fontSize: 16, color: MUTED }}>/mo</Text></Text>
@@ -908,7 +917,7 @@ function RipGoApp() {
       </>; })()}
     </Sheet>}
 
-    {sheet === 'exclusive' && selectedExclusive && <Sheet title="Paid Exclusive" onClose={() => setSheet(null)}>
+    {!kids && sheet === 'exclusive' && selectedExclusive && <Sheet title="Paid Exclusive" onClose={() => setSheet(null)}>
       <Thumb uri={selectedExclusive.poster} seed={selectedExclusive.id} style={s.exclusiveHero} />
       <Text style={[s.rowTitle, { fontSize: 19, marginTop: 14 }]}>{selectedExclusive.title}</Text>
       <Text style={s.rowSub}>{selectedExclusive.creator} · {selectedExclusive.kind} exclusive · sold directly by the creator</Text>
@@ -919,13 +928,13 @@ function RipGoApp() {
       <Text style={s.fine}>Simulated purchase — no real money moves. Paid exclusives do NOT require Red Star. Purchased exclusives stay in your Creator Business purchases.</Text>
     </Sheet>}
 
-    {sheet === 'earnings' && <Sheet title="Creator Money Center" onClose={() => setSheet(null)}>
+    {!kids && sheet === 'earnings' && <Sheet title="Creator Money Center" onClose={() => setSheet(null)}>
       <View style={s.earnCard}><Icon name="coins" size={30} color={RED} />
         <View><Text style={s.rowSub}>Total Earnings (simulated, net of fees)</Text><Text style={s.earnBig}>{money(totalEarnings)}</Text></View></View>
       <Pressable style={s.primaryBtn} onPress={() => { setSheet(null); setBusinessPage('earnings'); }}><Text style={s.primaryBtnText}>Open Money Center</Text></Pressable>
     </Sheet>}
 
-    {businessPage && <View style={s.settingsOverlay}>
+    {!kids && businessPage && <View style={s.settingsOverlay}>
       <View style={s.settingsHeader}>
         <Pressable style={s.closeBtn} accessibilityLabel="Close Creator Business" onPress={() => setBusinessPage(null)}>
           <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>×</Text></Pressable>
@@ -1084,7 +1093,7 @@ function RipGoApp() {
       </ScrollView>
     </View>}
 
-    {settingsPage && <View style={s.settingsOverlay}>
+    {!kids && settingsPage && <View style={s.settingsOverlay}>
       <View style={s.settingsHeader}>
         <Pressable style={s.closeBtn} accessibilityLabel={settingsPage === 'main' ? 'Close Settings' : 'Back to Settings'}
           onPress={() => settingsPage === 'main' ? setSettingsPage(null) : setSettingsPage('main')}>

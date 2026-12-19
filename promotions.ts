@@ -188,6 +188,21 @@ export function attachProductToReel(attachments: readonly ReelPromotion[], reelI
   return [...attachments.filter(a => a.reelId !== reelId), { reelId, productId }];
 }
 
+export function detachProduct(attachments: readonly ReelPromotion[], productId: string): ReelPromotion[] {
+  return attachments.filter(a => a.productId !== productId);
+}
+
+export function removeProduct(products: readonly PromotionProduct[], attachments: readonly ReelPromotion[], productId: string): { products: PromotionProduct[]; attachments: ReelPromotion[] } {
+  return { products: products.filter(p => p.id !== productId), attachments: detachProduct(attachments, productId) };
+}
+
+export const PRODUCT_PICTURE_CHOICES = [
+  { id: 'print', label: 'Creator print picture', image: U('photo-1493225457124-a3eb161ffa5f') },
+  { id: 'gear', label: 'Creator gear picture', image: U('photo-1492691527719-9d1e07e534b4') },
+  { id: 'trail', label: 'Trail product picture', image: U('photo-1506905925346-21bda4d32df4') },
+  { id: 'jacket', label: 'Jacket product picture', image: U('photo-1509316785289-025f5b846b35') },
+] as const;
+
 // Links open ONLY from an explicit viewer tap. Rendering, scrolling, autoplay,
 // or opening a product sheet must never call this / redirect.
 export function productLinkAction(product: PromotionProduct, explicitTap: boolean): { open: boolean; url?: string; reason?: string } {

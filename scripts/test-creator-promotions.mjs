@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   BRAND_OFFERS, PROMOTION_REPORT_REASONS, PROMOTION_RULES, SAMPLE_PRODUCTS, SAMPLE_REEL_PROMOTIONS,
-  attachProductToReel, collectionsForCreator, createProduct, decideOffer, disclosureLabel,
+  PRODUCT_PICTURE_CHOICES, attachProductToReel, collectionsForCreator, createProduct, decideOffer, detachProduct, disclosureLabel, removeProduct,
   isSponsored, productLinkAction, productsForCreator, promotionForReel, reportPromotion, validateProductLink,
 } from '../promotions.ts';
 import { canOpenSurface } from '../kidsContainment.ts';
@@ -136,7 +136,25 @@ check('narrow iPhone promotion chip and business tabs wrap', () => {
   assert.ok(app.includes("promotionChip: { flexDirection: 'row'"));
   assert.ok(app.includes("maxWidth: '100%'"));
   assert.ok(app.includes("bizTabs: { flexDirection: 'row', flexWrap: 'wrap'"));
-  assert.ok(app.includes("['promotions', 'Promotions']"));
+  assert.ok(app.includes("['promotions', 'Creator Promotions']"));
+  assert.ok(app.includes("['partnerships', 'Brand Partnerships']"));
+});
+
+check('manage: detach and remove product clears storefront and attachments', () => {
+  assert.equal(detachProduct(SAMPLE_REEL_PROMOTIONS, 'prod-trail-mix').some(a => a.productId === 'prod-trail-mix'), false);
+  const next = removeProduct(SAMPLE_PRODUCTS, SAMPLE_REEL_PROMOTIONS, 'prod-trail-mix');
+  assert.equal(next.products.some(p => p.id === 'prod-trail-mix'), false);
+  assert.equal(next.attachments.some(a => a.productId === 'prod-trail-mix'), false);
+});
+check('picture choices available for add-product flow', () => {
+  assert.ok(PRODUCT_PICTURE_CHOICES.length >= 3);
+  for (const c of PRODUCT_PICTURE_CHOICES) assert.ok(c.label && c.image.startsWith('https://'));
+});
+check('own Profile and Creator Business expose clear Promotions entry, partnerships separate', () => {
+  for (const s of ['Creator Promotions — Add & Manage Products', 'Brand Partnerships — View Offers',
+    'Open Creator Promotions', 'Product picture', 'Attach to My Video', 'manage promotions',
+    'attach only when the creator picks a video'])
+    assert.ok(app.includes(s), s);
 });
 
 console.log(`\nCreator Promotions: ${passed}/${passed} PASS`);

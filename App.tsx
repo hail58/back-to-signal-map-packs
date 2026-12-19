@@ -9,7 +9,7 @@ import { SimulatedKidsModerationBackend, cleanSignals, KIDS_CATEGORIES, type Kid
 import { SimulatedGiftBackend, splitMath, splitDetail, giftMath, giftDetail, moneyExact, type FeeChannel } from './giftBackend';
 import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { DEMO_SOUNDS, SOUND_CATEGORIES, SOUND_RIGHTS_LABEL, canUseSound, clampTrim, clampVolume, createOriginalSound, makeAttachment, reportSound, searchSounds, soundGenres, soundMoods, submitCreatorMusic, trendingSounds, videosUsingSound, type RipGoSound, type SoundAttachment, type SoundCategory } from './sounds';
-import { BRAND_OFFERS, PROMOTION_REPORT_REASONS, SAMPLE_PRODUCTS, SAMPLE_REEL_PROMOTIONS, attachProductToReel, collectionsForCreator, createProduct, decideOffer, disclosureLabel, isSponsored, productLinkAction, promotionForReel, reportPromotion, type DisclosureKind, type PromotionProduct } from './promotions';
+import { BRAND_OFFERS, PRODUCT_PICTURE_CHOICES, PROMOTION_REPORT_REASONS, SAMPLE_PRODUCTS, SAMPLE_REEL_PROMOTIONS, attachProductToReel, collectionsForCreator, createProduct, decideOffer, detachProduct, disclosureLabel, isSponsored, productLinkAction, promotionForReel, removeProduct, reportPromotion, type DisclosureKind, type PromotionProduct } from './promotions';
 import { EMOJI_CATEGORIES, QUICK_REACTIONS, STICKER_PACKS, appendEmoji, reactionsFor, stickerMessage, submitStickerPack, toggleReaction, type ReactionState, type RipGoSticker, type StickerMessage } from './reactions';
 
 // Original demo audio generated locally (scripts/generate-demo-sounds.mjs).
@@ -494,6 +494,7 @@ function RipGoApp() {
   const [promoCollection, setPromoCollection] = useState('My Products');
   const [promoDisclosure, setPromoDisclosure] = useState<DisclosureKind>('own-product');
   const [promoReelId, setPromoReelId] = useState('');
+  const [promoPicture, setPromoPicture] = useState<string>(PRODUCT_PICTURE_CHOICES[0].image);
   const [redStar, setRedStar] = useState(false);
   // Simulated backend: owns account Red Star state and gift earnings balances.
   // Every gift transaction is processed here and rejected before any charge or
@@ -769,13 +770,25 @@ function RipGoApp() {
     Alert.alert('Promotion reported (simulated)', `Reason: ${reason}. This product is hidden from you now. Production moderation would review scams, misleading promotions and prohibited products; no real report was sent in the prototype.`);
   };
   const addOwnProduct = () => {
-    const result = createProduct({ creator: accountHandle, name: promoName, description: promoDescription, image: U('photo-1493225457124-a3eb161ffa5f'), link: promoLink, collection: promoCollection, disclosure: promoDisclosure });
+    const result = createProduct({ creator: accountHandle, name: promoName, description: promoDescription, image: promoPicture, link: promoLink, collection: promoCollection, disclosure: promoDisclosure });
     if (!result.ok) { Alert.alert('Check product details', result.reason); return; }
     setProducts(prev => [result.product, ...prev]);
-    const targetReel = promoReelId || reels.find(r => r.creator === accountHandle || r.creator === '@you')?.id;
+    const targetReel = promoReelId || undefined; // optional: attach only when the creator picks a video
     if (targetReel) setReelPromotions(prev => attachProductToReel(prev, targetReel, result.product.id));
     setPromoName(''); setPromoDescription('');
     Alert.alert('Product added to storefront (simulated)', `${result.product.name} is in “${result.product.collection}”${targetReel ? ' and attached as voluntary product info to your demo reel' : ''}. Disclosure: ${disclosureLabel(result.product.disclosure)}. It is not inserted into feeds as an ad, never interrupts playback, and does not buy reach.`);
+  };
+  const ownReelsForPromo = reels.filter(r => r.creator === accountHandle || r.creator === '@you');
+  const removeOwnProduct = (product: PromotionProduct) => {
+    const next = removeProduct(products, reelPromotions, product.id);
+    setProducts(next.products); setReelPromotions(next.attachments);
+    Alert.alert('Product removed (simulated)', `${product.name} was removed from your storefront and detached from any video.`);
+  };
+  const attachExistingProduct = (product: PromotionProduct) => {
+    const target = ownReelsForPromo.find(r => r.id === promoReelId) || ownReelsForPromo[0];
+    if (!target) { Alert.alert('No video yet', 'Add a demo reel first, then attach product information to it.'); return; }
+    setReelPromotions(prev => attachProductToReel(prev, target.id, product.id));
+    Alert.alert('Product attached (simulated)', `${product.name} now shows as voluntary product information on “${target.title}”. It never interrupts playback and viewers tap only if they want it.`);
   };
   const cashOut = () => {
     if (available <= 0) { Alert.alert('Nothing available yet', 'Simulated earnings become available after the pending period.'); return; }
@@ -1041,6 +1054,13 @@ function RipGoApp() {
           {!kids && !isOwnProfile && <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 0 }]} onPress={() => { setMessageWith(pc.handle); openSheet('messages'); }} accessibilityLabel={`Message ${pc.handle} simulated`}><Text style={s.ghostBtnText}>Message</Text></Pressable>}
         </View>
       </View>
+      {!kids && isOwnProfile && <View style={{ gap: 10, marginTop: 14 }}>
+        <Pressable style={[s.primaryBtn, { marginTop: 0 }]} onPress={() => setBusinessPage('promotions')} accessibilityLabel="Open Creator Promotions">
+          <Text style={s.primaryBtnText}>Creator Promotions — Add & Manage Products</Text></Pressable>
+        <Pressable style={[s.ghostBtn, { marginTop: 0 }]} onPress={() => setBusinessPage('partnerships')} accessibilityLabel="Open Brand Partnerships">
+          <Text style={s.ghostBtnText}>Brand Partnerships — View Offers</Text></Pressable>
+        <Text style={s.rowSub}>Promotions are voluntary product info and your storefront. Brand Partnerships are separate brand offers. Neither interrupts videos.</Text>
+      </View>}
       {!kids && !isOwnProfile && <View style={s.supportCard}>
         <Text style={s.section}>Support {pc.handle}</Text>
         <Text style={s.rowSub}>Viewers do not need a subscription to send a gift, but a creator must have an active Red Star ($0.50/month) to RECEIVE gifts — free creators cannot receive paid gifts. Red Star creators can receive from their first eligible video, with no follower minimum. Fan clubs and paid exclusives do not require Red Star. All payments here are simulated.</Text>
@@ -1592,7 +1612,7 @@ function RipGoApp() {
       </View>
       <ScrollView contentContainerStyle={s.settingsPage} keyboardShouldPersistTaps="handled">
         {/* Wrapping nav: all sections visible at once on narrow iPhones, no hidden horizontal scroll. */}
-        <View style={s.bizTabs}>{([['earnings', 'Earnings'], ['fanclub', 'Fan Clubs'], ['exclusives', 'Exclusives'], ['promotions', 'Promotions'], ['partnerships', 'Partnerships'], ['redstar', 'Red Star ★']] as const).map(([k, label]) =>
+        <View style={s.bizTabs}>{([['earnings', 'Earnings'], ['fanclub', 'Fan Clubs'], ['exclusives', 'Exclusives'], ['promotions', 'Creator Promotions'], ['partnerships', 'Brand Partnerships'], ['redstar', 'Red Star ★']] as const).map(([k, label]) =>
           <Pressable key={k} onPress={() => setBusinessPage(k)} style={[s.bizTab, businessPage === k && s.bizTabOn]}
             accessibilityLabel={`${label} section`} accessibilityRole="tab" accessibilityState={{ selected: businessPage === k }}>
             <Text style={[s.bizTabText, businessPage === k && s.bizTabTextOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
@@ -1702,12 +1722,18 @@ function RipGoApp() {
           <TextInput style={s.input} value={promoDescription} onChangeText={setPromoDescription} placeholder="Honest product description" placeholderTextColor={MUTED} maxLength={240} multiline accessibilityLabel="Product description" />
           <TextInput style={s.input} value={promoLink} onChangeText={setPromoLink} placeholder="https://seller.example/product" placeholderTextColor={MUTED} autoCapitalize="none" keyboardType="url" accessibilityLabel="Product seller link" />
           <TextInput style={s.input} value={promoCollection} onChangeText={setPromoCollection} placeholder="Storefront collection" placeholderTextColor={MUTED} maxLength={60} accessibilityLabel="Storefront collection" />
+          <Text style={s.fieldLabel}>Product picture</Text>
+          <View style={s.chipRow}>{PRODUCT_PICTURE_CHOICES.map(choice =>
+            <Pressable key={choice.id} onPress={() => setPromoPicture(choice.image)} style={[s.chip, promoPicture === choice.image && s.chipOn]}
+              accessibilityLabel={choice.label} accessibilityState={{ selected: promoPicture === choice.image }}>
+              <Text style={s.chipText}>{promoPicture === choice.image ? '✓ ' : ''}{choice.label}</Text></Pressable>)}</View>
+          <Thumb uri={promoPicture} seed="promo-picture-preview" style={s.exclusiveThumb} />
           <Text style={s.fieldLabel}>Disclosure</Text>
           <View style={s.chipRow}>{([['own-product', "My own product"], ['recommendation', 'Recommendation'], ['paid-partnership', 'Paid partnership'], ['free-product', 'Free product']] as [DisclosureKind, string][]).map(([kind, label]) =>
             <Pressable key={kind} onPress={() => setPromoDisclosure(kind)} style={[s.chip, promoDisclosure === kind && s.chipOn]}
               accessibilityLabel={`Disclosure ${label}`} accessibilityState={{ selected: promoDisclosure === kind }}>
               <Text style={s.chipText}>{promoDisclosure === kind ? '✓ ' : ''}{label}</Text></Pressable>)}</View>
-          <Text style={s.rowSub}>Selected label: {disclosureLabel(promoDisclosure)}. A sample product picture is used in this prototype; production would let you upload a picture and verify the seller link.</Text>
+          <Text style={s.rowSub}>Selected label: {disclosureLabel(promoDisclosure)}. Choose a sample product picture above in this prototype; production would let you upload your own picture and verify the seller link.</Text>
           {ownReels.length > 0 && <>
             <Text style={s.fieldLabel}>Attach to your demo reel (optional)</Text>
             <View style={s.chipRow}>{ownReels.slice(0, 4).map(r =>
@@ -1717,16 +1743,26 @@ function RipGoApp() {
           </>}
           <Pressable style={s.primaryBtn} onPress={addOwnProduct} accessibilityLabel="Add simulated product to storefront">
             <Text style={s.primaryBtnText}>Add Product to Storefront (simulated)</Text></Pressable>
-          <Text style={s.section}>Your storefront collections</Text>
+          <Text style={s.section}>Your storefront collections — manage promotions</Text>
+          <Text style={s.rowSub}>Tap a product to preview it. Attach it to your selected video above (or your first video), detach it, or remove it from your storefront.</Text>
           {[...collectionsForCreator(products, accountHandle, hiddenProducts), ...(accountHandle === '@you' ? [] : collectionsForCreator(products, '@you', hiddenProducts))].map(group =>
             <View key={group.collection}>
               <Text style={s.fieldLabel}>{group.collection}</Text>
-              {group.products.map(product =>
-                <Pressable key={product.id} style={s.exclusiveRow} onPress={() => openProduct(product)} accessibilityLabel={`Preview ${product.name} product information`}>
+              {group.products.map(product => <View key={product.id}>
+                <Pressable style={s.exclusiveRow} onPress={() => openProduct(product)} accessibilityLabel={`Preview ${product.name} product information`}>
                   <Thumb uri={product.image} seed={product.id} style={s.exclusiveThumb} />
                   <View style={{ flex: 1 }}><Text style={s.disclosureLabel}>{disclosureLabel(product.disclosure).toUpperCase()}</Text>
                     <Text style={s.rowTitle}>{product.name}</Text><Text style={s.rowSub} numberOfLines={2}>{product.description}</Text></View>
-                  <Text style={s.chevron}>›</Text></Pressable>)}
+                  <Text style={s.chevron}>›</Text></Pressable>
+                <Text style={s.rowSub}>{reelPromotions.some(a => a.productId === product.id) ? `Attached to: ${reels.find(r => r.id === reelPromotions.find(a => a.productId === product.id)?.reelId)?.title || 'your video'} (voluntary product info)` : 'Not attached to a video'}</Text>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 6 }]} onPress={() => attachExistingProduct(product)} accessibilityLabel={`Attach ${product.name} to my video`}>
+                    <Text style={s.ghostBtnText}>Attach to My Video</Text></Pressable>
+                  {reelPromotions.some(a => a.productId === product.id) && <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 6 }]} onPress={() => setReelPromotions(prev => detachProduct(prev, product.id))} accessibilityLabel={`Detach ${product.name} from video`}>
+                    <Text style={s.ghostBtnText}>Detach</Text></Pressable>}
+                  <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 6 }]} onPress={() => removeOwnProduct(product)} accessibilityLabel={`Remove ${product.name} from storefront`}>
+                    <Text style={s.ghostBtnText}>Remove</Text></Pressable>
+                </View></View>)}
             </View>)}
           <Pressable style={s.ghostBtn} onPress={() => { const m = addEarning('promotions', 25, 'Creator Promotions sample commission', 'direct'); Alert.alert('Promotion earning simulated', `${splitDetail(25, 'direct')}. Your ${moneyExact(m.creator)} is pending in Money Center under Creator Promotions. This does not guarantee real sales or earnings.`); }}
             accessibilityLabel="Simulate a Creator Promotions earning">
@@ -2108,7 +2144,7 @@ const s = StyleSheet.create({
   giftToast: { position: 'absolute', left: 20, right: 20, bottom: 112, backgroundColor: 'rgba(12,12,14,.94)', borderWidth: 1, borderColor: 'rgba(255,30,45,.65)', borderRadius: 16, padding: 16, alignItems: 'center' },
   giftToastTitle: { color: '#fff', fontSize: 17, fontWeight: '900' },
   bizTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
-  bizTab: { flexGrow: 1, flexBasis: '30%', minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: LINE, borderRadius: 14, paddingHorizontal: 6, paddingVertical: 10, backgroundColor: CARD },
+  bizTab: { flexGrow: 1, flexBasis: '47%', minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: LINE, borderRadius: 14, paddingHorizontal: 6, paddingVertical: 10, backgroundColor: CARD },
   bizTabOn: { backgroundColor: RED, borderColor: RED, borderWidth: 2 },
   bizTabText: { color: MUTED, fontWeight: '800', fontSize: 14, textAlign: 'center' },
   bizTabTextOn: { color: '#fff' },

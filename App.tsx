@@ -279,11 +279,12 @@ function RailBtn({ icon, label, onPress, small, filled, color = '#fff', disabled
 function SplitBreakdown({ gross, channel = 'store', creatorLabel = 'Creator receives (80% after fees)' }: { gross: number; channel?: FeeChannel; creatorLabel?: string }) {
   const m = splitMath(gross, channel);
   return <View style={s.breakdownCard}>
-    <View style={s.breakdownRow}><Text style={s.rowSub}>Gross amount</Text><Text style={s.rowTitle}>{moneyExact(m.gross)}</Text></View>
-    <View style={s.breakdownRow}><Text style={[s.rowSub, { flex: 1 }]}>{channel === 'store' ? 'Simulated app-store fee (30% — in-app purchase)' : 'Simulated payment-processing fee (10% — direct brand deal, no app-store fee)'}</Text><Text style={s.rowTitle}>−{moneyExact(m.fee)}</Text></View>
-    <View style={s.breakdownRow}><Text style={s.rowSub}>Remaining after fees</Text><Text style={s.rowTitle}>{moneyExact(m.remaining)}</Text></View>
-    <View style={s.breakdownRow}><Text style={s.rowSub}>RipGo share (20% of remaining)</Text><Text style={s.rowTitle}>−{moneyExact(m.platform)}</Text></View>
-    <View style={[s.breakdownRow, s.breakdownTotal]}><Text style={[s.rowTitle, { flex: 1 }]}>{creatorLabel}</Text><Text style={[s.rowTitle, { color: RED }]}>{moneyExact(m.creator)}</Text></View>
+    <View style={s.breakdownRow}><Text style={s.breakdownLabel}>Gross amount</Text><Text style={s.breakdownAmt}>{moneyExact(m.gross)}</Text></View>
+    <View style={s.breakdownRow}><Text style={s.breakdownLabel}>{channel === 'store' ? 'Simulated app-store fee (30%)' : 'Simulated payment-processing fee (10%)'}</Text><Text style={s.breakdownAmt}>−{moneyExact(m.fee)}</Text></View>
+    <Text style={s.breakdownNote}>{channel === 'store' ? 'In-app purchase fee, simulated.' : 'Direct brand deal — no app-store fee, simulated.'}</Text>
+    <View style={s.breakdownRow}><Text style={s.breakdownLabel}>Remaining after fees</Text><Text style={s.breakdownAmt}>{moneyExact(m.remaining)}</Text></View>
+    <View style={s.breakdownRow}><Text style={s.breakdownLabel}>RipGo share (20% of remaining)</Text><Text style={s.breakdownAmt}>−{moneyExact(m.platform)}</Text></View>
+    <View style={[s.breakdownRow, s.breakdownTotal]}><Text style={[s.breakdownLabel, s.breakdownTotalLabel]}>{creatorLabel}</Text><Text style={s.breakdownTotalAmt}>{moneyExact(m.creator)}</Text></View>
   </View>;
 }
 // Compact price line: detailed fee math only after tapping the price/offer.
@@ -300,17 +301,21 @@ function FeeSummary({ gross, channel = 'store', creatorLabel = 'You receive', re
     </Pressable>
     {open && (redStarMode
       ? <View style={s.breakdownCard}>
-          <View style={s.breakdownRow}><Text style={s.rowSub}>Red Star price (gross)</Text><Text style={s.rowTitle}>$0.50/mo</Text></View>
-          <View style={s.breakdownRow}><Text style={[s.rowSub, { flex: 1 }]}>Simulated app-store fee (30%)</Text><Text style={s.rowTitle}>−$0.15</Text></View>
-          <View style={[s.breakdownRow, s.breakdownTotal]}><Text style={[s.rowTitle, { flex: 1 }]}>RipGo receives</Text><Text style={[s.rowTitle, { color: RED }]}>$0.35/mo</Text></View>
+          <View style={s.breakdownRow}><Text style={s.breakdownLabel}>Red Star price (gross)</Text><Text style={s.breakdownAmt}>$0.50/mo</Text></View>
+          <View style={s.breakdownRow}><Text style={s.breakdownLabel}>Simulated app-store fee (30%)</Text><Text style={s.breakdownAmt}>−$0.15</Text></View>
+          <View style={[s.breakdownRow, s.breakdownTotal]}><Text style={[s.breakdownLabel, s.breakdownTotalLabel]}>RipGo receives</Text><Text style={s.breakdownTotalAmt}>$0.35/mo</Text></View>
         </View>
       : <SplitBreakdown gross={gross} channel={channel} creatorLabel={`${creatorLabel} (80% after fees)`} />)}
   </View>;
 }
 function MoneyStat({ label, amount, sub, accent = false }: any) {
-  return <View style={[s.moneyStat, accent && s.moneyStatAccent]}>
-    <Text style={s.moneyStatLabel}>{label}</Text><Text style={s.moneyStatAmt}>{money(amount)}</Text>
-    <Text style={s.moneyStatSub}>{sub}</Text></View>;
+  // Full-width row card: label/sub left, amount right — never wraps on narrow iPhones.
+  return <View style={[s.moneyStat, accent && s.moneyStatAccent]} accessibilityLabel={`${label} ${money(amount)}, simulated`}>
+    <View style={{ flex: 1, paddingRight: 12 }}>
+      <Text style={s.moneyStatLabel} numberOfLines={1}>{label}</Text>
+      <Text style={s.moneyStatSub}>{sub}</Text></View>
+    <Text style={[s.moneyStatAmt, accent && { color: RED }]} numberOfLines={1}>{money(amount)}</Text>
+  </View>;
 }
 function Sheet({ title, onClose, children }: any) {
   return <View style={s.sheetWrap}>
@@ -964,12 +969,18 @@ function RipGoApp() {
       {creatorCanReceiveGifts(sheetReel.creator) && <>
       <Text style={s.rowSub}>{sheetReel.creator} has an active Red Star ★ and can receive gifts from their first supporters — no follower or view threshold. Free creators without Red Star cannot receive paid gifts. Simulated: no real money moves.</Text>
       <Text style={s.rowSub}>{FEE_POLICY_TEXT}</Text>
+      <Text style={[s.rowSub, { marginTop: 14, marginBottom: 8 }]}>Compare each gift: what you pay vs what the creator receives (simulated).</Text>
       <View style={s.giftGrid}>{GIFTS.map((g, i) =>
-        <Pressable key={g.n} onPress={() => setGiftSel(i)} style={[s.giftCard, s.giftCardWide, giftSel === i && s.giftCardOn]} accessibilityState={{ selected: giftSel === i }} accessibilityLabel={`${g.n} ${money(g.price)}`}>
-          <Icon name={g.e} size={36} color={giftSel === i ? RED : '#fff'} filled={g.e === 'heart'} /><Text style={s.rowTitle}>{g.n}</Text>
-          <Text style={s.giftPrice}>{money(g.price)}</Text>
-          <Text style={s.rowSub}>{g.coins} coins · creator nets {moneyExact(giftMath(g.price).creator)}</Text>
-          {giftSel === i && <Text style={{ color: RED, fontWeight: '800' }}>✓ Selected</Text>}</Pressable>)}</View>
+        <Pressable key={g.n} onPress={() => setGiftSel(i)} style={[s.giftCard, s.giftCardWide, giftSel === i && s.giftCardOn]} accessibilityState={{ selected: giftSel === i }}
+          accessibilityLabel={`${g.n}: you pay ${money(g.price)}, creator receives ${moneyExact(giftMath(g.price).creator)} simulated`}>
+          <Icon name={g.e} size={30} color={giftSel === i ? RED : '#fff'} filled={g.e === 'heart'} />
+          <Text style={s.rowTitle} numberOfLines={1}>{g.n}</Text>
+          <View style={s.giftCompare}>
+            <View style={s.giftCompareRow}><Text style={s.giftCompareLabel}>You pay</Text><Text style={s.giftPrice}>{money(g.price)}</Text></View>
+            <View style={s.giftCompareRow}><Text style={s.giftCompareLabel}>Creator gets</Text><Text style={s.giftNet}>{moneyExact(giftMath(g.price).creator)}</Text></View>
+            <View style={s.giftCompareRow}><Text style={s.giftCompareLabel}>Coins</Text><Text style={s.giftCoins}>{g.coins}</Text></View>
+          </View>
+          {giftSel === i && <Text style={{ color: RED, fontWeight: '800', marginTop: 6 }}>✓ Selected</Text>}</Pressable>)}</View>
       <Text style={s.section}>Send a group</Text>
       <View style={s.chipRow}>{[1, 10, 50, 100].map(q =>
         <Pressable key={q} onPress={() => setGiftQty(q)} style={[s.chip, giftQty === q && s.chipOn]} accessibilityState={{ selected: giftQty === q }}>
@@ -1079,9 +1090,12 @@ function RipGoApp() {
         <View style={{ width: 40 }} />
       </View>
       <ScrollView contentContainerStyle={s.settingsPage} keyboardShouldPersistTaps="handled">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.bizTabs}>{([['earnings', 'Earnings'], ['fanclub', 'Fan Clubs'], ['exclusives', 'Exclusives'], ['partnerships', 'Partnerships'], ['redstar', 'Red Star ★']] as const).map(([k, label]) =>
-          <Pressable key={k} onPress={() => setBusinessPage(k)} style={[s.chip, businessPage === k && s.chipOn]} accessibilityLabel={`${label} section`} accessibilityState={{ selected: businessPage === k }}>
-            <Text style={s.chipText}>{label}</Text></Pressable>)}</ScrollView>
+        {/* Wrapping nav: all five sections visible at once on narrow iPhones, no hidden horizontal scroll. */}
+        <View style={s.bizTabs}>{([['earnings', 'Earnings'], ['fanclub', 'Fan Clubs'], ['exclusives', 'Exclusives'], ['partnerships', 'Partnerships'], ['redstar', 'Red Star ★']] as const).map(([k, label]) =>
+          <Pressable key={k} onPress={() => setBusinessPage(k)} style={[s.bizTab, businessPage === k && s.bizTabOn]}
+            accessibilityLabel={`${label} section`} accessibilityRole="tab" accessibilityState={{ selected: businessPage === k }}>
+            <Text style={[s.bizTabText, businessPage === k && s.bizTabTextOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              {businessPage === k ? '✓ ' : ''}{label}</Text></Pressable>)}</View>
         <Text style={s.rowSub}>Simulated prototype — every dollar below is sample money. No real payments, subscriptions or payouts.</Text>
 
         {businessPage === 'earnings' && <>
@@ -1128,7 +1142,7 @@ function RipGoApp() {
           <Text style={s.section}>Fan Clubs</Text>
           <Text style={s.rowSub}>Monthly paid membership for your supporters — no Red Star required. You set your own price within platform rules ($0.99–$49.99 in this prototype). Nobody is forced to subscribe. Gifts are separate: only creators with an active Red Star can receive them.</Text>
           <View style={[s.earnCard, { marginTop: 16 }]}><Icon name="star" size={30} color={RED} />
-            <View><Text style={s.rowSub}>{ownClubMembers} members (simulated)</Text><Text style={s.earnBig}>{money(ownClubPrice)}<Text style={{ fontSize: 16, color: MUTED }}>/mo</Text></Text>
+            <View style={{ flex: 1 }}><Text style={s.rowSub}>{ownClubMembers} members (simulated)</Text><Text style={s.earnBig}>{money(ownClubPrice)}<Text style={{ fontSize: 16, color: MUTED }}>/mo</Text></Text>
             <Text style={s.rowSub}>You receive {moneyExact(splitMath(ownClubPrice, 'store').creator)} per member — 80% after the simulated 30% app-store fee</Text></View></View>
           <FeeSummary gross={ownClubPrice} channel="store" creatorLabel="You receive per member" />
           <Text style={s.fieldLabel}>Membership price (USD / month)</Text>
@@ -1188,7 +1202,7 @@ function RipGoApp() {
               <Text style={s.rowSub}>{offer.deliverable}</Text>
               <Text style={s.rowSub}>{offer.terms}</Text>
               <FeeSummary gross={offer.amount} channel="direct" creatorLabel="You receive from this offer" />
-              {partnershipStatus[offer.id] === 'Offer' && <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+              {partnershipStatus[offer.id] === 'Offer' && <View style={{ flexDirection: W < 400 ? 'column' : 'row', gap: 10, marginTop: 14 }}>
                 <Pressable style={[s.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={() => acceptPartnership(offer)}><Text style={s.primaryBtnText}>Accept Simulated Offer</Text></Pressable>
                 <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 0 }]} onPress={() => setPartnershipStatus({ ...partnershipStatus, [offer.id]: 'Declined' })}><Text style={s.ghostBtnText}>Decline</Text></Pressable>
               </View>}
@@ -1439,7 +1453,7 @@ const s = StyleSheet.create({
   chip: { borderWidth: 1, borderColor: LINE, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: CARD },
   chipOn: { backgroundColor: RED, borderColor: RED },
   chipText: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  section: { color: '#fff', fontSize: 18, fontWeight: '800', letterSpacing: -.4, marginTop: 30, marginBottom: 4 },
+  section: { color: '#fff', fontSize: 18, fontWeight: '800', letterSpacing: -.4, marginTop: 24, marginBottom: 6 },
   creatorRow: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, marginTop: 10 },
   avatarMd: { width: 48, height: 48, borderRadius: 24 },
   rowTitle: { color: '#fff', fontWeight: '700', fontSize: 15, lineHeight: 20, letterSpacing: -.2 },
@@ -1520,32 +1534,48 @@ const s = StyleSheet.create({
   primaryBtnDisabled: { backgroundColor: '#26262a', shadowOpacity: 0, elevation: 0 },
   redStarBadge: { width: 22, height: 22, borderRadius: 11, backgroundColor: RED, alignItems: 'center', justifyContent: 'center', ...glow },
   fairCard: { flexDirection: 'row', gap: 12, backgroundColor: CARD2, borderWidth: 1, borderColor: 'rgba(255,30,45,.55)', borderRadius: 18, padding: 16, marginTop: 6 },
-  supportCard: { backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 20, padding: 18, marginTop: 22 },
+  supportCard: { backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 20, padding: 18, marginTop: 14 },
   exclusiveRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: CARD2, borderWidth: 1, borderColor: LINE, borderRadius: 16, padding: 12, marginTop: 10 },
   exclusiveThumb: { width: 54, height: 68, borderRadius: 10 },
   exclusiveHero: { width: '100%', height: 190, borderRadius: 16 },
   disclosureCard: { borderWidth: 1, borderColor: 'rgba(255,30,45,.55)', backgroundColor: 'rgba(255,30,45,.06)', borderRadius: 14, padding: 14, marginTop: 14 },
   disclosureLabel: { color: RED, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, marginBottom: 6 },
-  giftCardWide: { width: (W - 50) / 2 },
-  giftPrice: { color: '#fff', fontSize: 20, fontWeight: '900' },
-  breakdownCard: { backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, padding: 16, marginTop: 14, gap: 8 },
-  breakdownRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  breakdownTotal: { borderTopWidth: 1, borderTopColor: LINE, paddingTop: 10 },
+  giftCardWide: { width: (W - 50) / 2, padding: 14 },
+  giftPrice: { color: '#fff', fontSize: 17, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  giftNet: { color: RED, fontSize: 17, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  giftCoins: { color: '#d4d4d8', fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  giftCompare: { alignSelf: 'stretch', marginTop: 8, gap: 5, borderTopWidth: 1, borderTopColor: LINE, paddingTop: 9 },
+  giftCompareRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  giftCompareLabel: { color: MUTED, fontSize: 12, fontWeight: '700' },
+  breakdownCard: { backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, padding: 18, marginTop: 14, gap: 11 },
+  breakdownRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 },
+  breakdownLabel: { flex: 1, color: '#d4d4d8', fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  breakdownAmt: { color: '#fff', fontSize: 15, lineHeight: 20, fontWeight: '800', fontVariant: ['tabular-nums'], textAlign: 'right' },
+  breakdownNote: { color: MUTED, fontSize: 12, lineHeight: 16, marginTop: -6 },
+  breakdownTotal: { borderTopWidth: 1, borderTopColor: LINE, paddingTop: 12, alignItems: 'center' },
+  breakdownTotalLabel: { color: '#fff', fontWeight: '800' },
+  breakdownTotalAmt: { color: RED, fontSize: 19, fontWeight: '900', fontVariant: ['tabular-nums'], textAlign: 'right' },
   perkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 14, padding: 14, marginTop: 8 },
   giftAnimWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 70, elevation: 70 },
   giftToast: { position: 'absolute', left: 20, right: 20, bottom: 112, backgroundColor: 'rgba(12,12,14,.94)', borderWidth: 1, borderColor: 'rgba(255,30,45,.65)', borderRadius: 16, padding: 16, alignItems: 'center' },
   giftToastTitle: { color: '#fff', fontSize: 17, fontWeight: '900' },
-  bizTabs: { flexDirection: 'row', gap: 8, paddingBottom: 6, paddingRight: 8 },
-  moneyGrid: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  moneyStat: { flex: 1, backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, padding: 12, minHeight: 104 },
+  bizTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
+  bizTab: { flexGrow: 1, flexBasis: '30%', minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: LINE, borderRadius: 14, paddingHorizontal: 6, paddingVertical: 10, backgroundColor: CARD },
+  bizTabOn: { backgroundColor: RED, borderColor: RED, borderWidth: 2 },
+  bizTabText: { color: MUTED, fontWeight: '800', fontSize: 14, textAlign: 'center' },
+  bizTabTextOn: { color: '#fff' },
+  // Stacked vertically on narrow iPhones (W < 440 covers every iPhone width);
+  // side-by-side only on wider screens.
+  moneyGrid: { flexDirection: W < 440 ? 'column' : 'row', gap: 10, marginTop: 14 },
+  moneyStat: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, minHeight: 72 },
   moneyStatAccent: { backgroundColor: CARD2, borderColor: 'rgba(255,30,45,.65)' },
-  moneyStatLabel: { color: MUTED, fontSize: 11, fontWeight: '800', letterSpacing: .4, textTransform: 'uppercase' },
-  moneyStatAmt: { color: '#fff', fontSize: 19, fontWeight: '900', letterSpacing: -.5, marginTop: 7 },
-  moneyStatSub: { color: MUTED, fontSize: 11, lineHeight: 15, marginTop: 5 },
-  moneySource: { backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, padding: 14, marginTop: 10 },
-  feeSummary: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0a0a0c', borderWidth: 1, borderColor: LINE, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, marginTop: 12, minHeight: 52 },
-  feeSummaryAmt: { color: '#fff', fontSize: 17, fontWeight: '900', marginTop: 1 },
-  feeDetailsLink: { color: RED, fontSize: 13, fontWeight: '800' },
+  moneyStatLabel: { color: MUTED, fontSize: 12, fontWeight: '800', letterSpacing: .4, textTransform: 'uppercase' },
+  moneyStatAmt: { color: '#fff', fontSize: 24, fontWeight: '900', letterSpacing: -.5, fontVariant: ['tabular-nums'] },
+  moneyStatSub: { color: MUTED, fontSize: 12, lineHeight: 16, marginTop: 3 },
+  moneySource: { backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, padding: 16, marginTop: 10 },
+  feeSummary: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0a0a0c', borderWidth: 1, borderColor: LINE, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 13, marginTop: 12, minHeight: 58 },
+  feeSummaryAmt: { color: '#fff', fontSize: 19, fontWeight: '900', marginTop: 2, fontVariant: ['tabular-nums'] },
+  feeDetailsLink: { color: RED, fontSize: 13, fontWeight: '800', borderWidth: 1, borderColor: 'rgba(255,30,45,.55)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, overflow: 'hidden' },
   noticeBar: { marginHorizontal: 16, marginBottom: 10, backgroundColor: 'rgba(255,30,45,.12)', borderWidth: 1, borderColor: 'rgba(255,30,45,.6)', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12 },
   noticeText: { color: '#fff', fontSize: 14, fontWeight: '700', lineHeight: 19 },
   sampleLabel: { color: '#fff', fontSize: 10, fontWeight: '900', letterSpacing: 1, marginTop: 7, textShadowColor: 'rgba(0,0,0,.92)', textShadowRadius: 7, textShadowOffset: { width: 0, height: 1 } },

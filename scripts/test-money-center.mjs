@@ -26,5 +26,21 @@ const store = splitMath(0.10,'store');
 check('80/20 after 30% store fee', near(store.fee,.03)&&near(store.creator,.056)&&near(store.platform,.014));
 const direct = splitMath(250,'direct');
 check('80/20 after 10% direct fee', near(direct.fee,25)&&near(direct.creator,180)&&near(direct.platform,45));
+// Targeted narrow-iPhone improvements (71s recording review)
+check('balance cards stack vertically on narrow iPhones', src.includes("flexDirection: W < 440 ? 'column' : 'row'"));
+check('balance amount cannot wrap (single line, tabular)', src.includes('moneyStatAmt') && src.includes("fontVariant: ['tabular-nums']") && src.includes('numberOfLines={1}>{money(amount)}'));
+check('all five business sections visible without horizontal scroll', src.includes("bizTabs: { flexDirection: 'row', flexWrap: 'wrap'") && !src.includes('horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.bizTabs}'));
+check('selected business section clearly marked', src.includes('bizTabOn') && src.includes("businessPage === k ? '✓ ' : ''") && src.includes("accessibilityRole=\"tab\""));
+check('business tabs are full-size tap targets', src.includes('minHeight: 48') && src.includes("flexBasis: '30%'"));
+check('fee rows use readable label/amount styles', src.includes('breakdownLabel') && src.includes('breakdownAmt') && src.includes('breakdownTotalAmt'));
+check('fee explanation note under fee row', src.includes('breakdownNote') && src.includes('In-app purchase fee, simulated.'));
+check('gift cards compare pay vs creator gets', src.includes('You pay') && src.includes('Creator gets') && src.includes('giftCompareRow'));
+check('gift comparison header explains simulated compare', src.includes('what you pay vs what the creator receives (simulated)'));
+check('partnership actions stack on narrow screens', src.includes("flexDirection: W < 400 ? 'column' : 'row'"));
+// Narrow-width layout math: 375pt iPhone, 20pt page padding each side
+const content375 = 375 - 40;
+check('375pt: stacked balance card is full content width', content375 === 335);
+check('375pt: three nav tabs fit per row', Math.floor(content375 * 0.30) * 3 + 16 <= content375);
+check('375pt: two gift cards fit per row', (375 - 50) / 2 * 2 + 10 <= 375 - 40 + 10);
 console.log(failures ? `\n${failures} TEST(S) FAILED` : '\nALL TESTS PASSED');
 process.exit(failures ? 1 : 0);

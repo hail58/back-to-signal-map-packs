@@ -21,6 +21,13 @@ check('native path still uses expo-video', src.includes('useVideoPlayer') && src
 check('error boundary wraps app (no white screen)', src.includes('<ErrorBoundary><RipGoApp /></ErrorBoundary>'));
 check('removeClippedSubviews removed (web blank-cell risk)', !src.includes('removeClippedSubviews'));
 check('entry notice banner rendered in app', src.includes('s.noticeBar'));
+// FlatList viewability crash regression ("Changing onViewableItemsChanged on
+// the fly is not supported"): callback + config must be stable references.
+check('viewability callback is a stable ref, not inline', src.includes('onViewableItemsChanged={onFeedViewableItemsChanged}') && src.includes('const onFeedViewableItemsChanged = useRef('));
+check('no inline onViewableItemsChanged arrow', !/onViewableItemsChanged=\{\(/.test(src));
+check('viewabilityConfig is a module constant, not inline', src.includes('viewabilityConfig={FEED_VIEWABILITY_CONFIG}') && src.includes('const FEED_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 60 }'));
+check('no inline viewabilityConfig object', !/viewabilityConfig=\{\{/.test(src));
+check('no viewabilityConfigCallbackPairs to destabilize', !src.includes('viewabilityConfigCallbackPairs'));
 
 console.log(failures ? `\n${failures} FAILURES` : '\nALL TESTS PASSED');
 process.exit(failures ? 1 : 0);

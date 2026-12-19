@@ -30,6 +30,10 @@ const SOUND_ASSETS: Record<string, number> = {
 };
 
 const { width: WIN_W, height: H } = Dimensions.get('window');
+// FlatList viewability props must keep a stable reference between renders:
+// React Native (Web) throws "Changing onViewableItemsChanged on the fly is
+// not supported" when the callback or config identity changes after mount.
+const FEED_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 60 };
 const W = Math.min(WIN_W, 520); // phone-width layout in desktop browsers; unchanged on iPhone
 // React Native Web has no Alert implementation, so map alerts to browser dialogs on web only.
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -431,6 +435,15 @@ function RipGoApp() {
   const [feedH, setFeedH] = useState(H - 220);
   const [active, setActive] = useState(0);
   const positions = useRef<Record<string, number>>({});
+  // Stable viewability handler: created once via ref so its identity never
+  // changes between renders (see FEED_VIEWABILITY_CONFIG). It reads the
+  // current feed from a ref instead of closing over changing state.
+  const feedRef = useRef(feed);
+  feedRef.current = feed;
+  const onFeedViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
+    const first = viewableItems[0];
+    if (first) { const i = first.index || 0; setActive(i); positions.current[feedRef.current] = i; }
+  }).current;
   const [liked, setLiked] = useState<Set<string>>(new Set());
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [following, setFollowing] = useState<Set<string>>(new Set(['@NovaCreates', '@NorthPeakReal']));
@@ -849,8 +862,8 @@ function RipGoApp() {
         : <FlatList key={feed + (kids ? '-kids' : '')} data={feedList} keyExtractor={r => r.id} pagingEnabled showsVerticalScrollIndicator={false} decelerationRate="fast" snapToInterval={feedH} snapToAlignment="start" disableIntervalMomentum windowSize={3} initialNumToRender={2} maxToRenderPerBatch={2}
             initialScrollIndex={Math.min(positions.current[feed] || 0, feedList.length - 1)}
             getItemLayout={(_, i) => ({ length: feedH, offset: feedH * i, index: i })}
-            onViewableItemsChanged={({ viewableItems }) => { if (viewableItems[0]) { setActive(viewableItems[0].index || 0); positions.current[feed] = viewableItems[0].index || 0; } }}
-            viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+            onViewableItemsChanged={onFeedViewableItemsChanged}
+            viewabilityConfig={FEED_VIEWABILITY_CONFIG}
             onMomentumScrollEnd={e => { const i = Math.max(0, Math.min(feedList.length - 1, Math.round(e.nativeEvent.contentOffset.y / feedH))); setActive(i); positions.current[feed] = i; }}
             renderItem={({ item, index }) => <ReelCard reel={item} active={index === active} height={feedH} kids={kids}
               sound={soundOf(item.soundId)} reaction={reactionsFor(reactionState, item.id)} promotion={promotionForReel(reelPromotions, products, item.id, hiddenProducts, kids)} onPromotion={() => { const product = promotionForReel(reelPromotions, products, item.id, hiddenProducts, kids); if (product) openProduct(product); }}

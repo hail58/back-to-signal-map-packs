@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "android": {
+      "package": "com.ripgo.prototype"
+    },
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.ripgo.prototype",
+      "supportsTablet": false
+    },
+    "name": "RipGo",
+    "orientation": "portrait",
+    "owner": "backtobars-maine",
+    "plugins": [
+      "expo-video"
+    ],
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "scheme": "ripgo",
+    "slug": "ripgo",
+    "userInterfaceStyle": "dark",
+    "version": "0.1.0",
+    "extra": {
+      "eas": {
+        "projectId": "f7ef53bb-f842-442d-89c9-d58a6c670747"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/f7ef53bb-f842-442d-89c9-d58a6c670747"
+    }
+  }
+}

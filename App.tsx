@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Dimensions, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Animated, Dimensions, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import Svg, { Path, Circle } from 'react-native-svg';
@@ -9,6 +9,7 @@ import { SimulatedKidsModerationBackend, cleanSignals, KIDS_CATEGORIES, type Kid
 import { SimulatedGiftBackend, splitMath, splitDetail, giftMath, giftDetail, moneyExact, type FeeChannel } from './giftBackend';
 import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { DEMO_SOUNDS, SOUND_CATEGORIES, SOUND_RIGHTS_LABEL, canUseSound, clampTrim, clampVolume, createOriginalSound, makeAttachment, reportSound, searchSounds, soundGenres, soundMoods, submitCreatorMusic, trendingSounds, videosUsingSound, type RipGoSound, type SoundAttachment, type SoundCategory } from './sounds';
+import { BRAND_OFFERS, PROMOTION_REPORT_REASONS, SAMPLE_PRODUCTS, SAMPLE_REEL_PROMOTIONS, attachProductToReel, collectionsForCreator, createProduct, decideOffer, disclosureLabel, isSponsored, productLinkAction, promotionForReel, reportPromotion, type DisclosureKind, type PromotionProduct } from './promotions';
 import { EMOJI_CATEGORIES, QUICK_REACTIONS, STICKER_PACKS, appendEmoji, reactionsFor, stickerMessage, submitStickerPack, toggleReaction, type ReactionState, type RipGoSticker, type StickerMessage } from './reactions';
 
 // Original demo audio generated locally (scripts/generate-demo-sounds.mjs).
@@ -128,11 +129,7 @@ const EXCLUSIVES = [
   { id: 'x3', creator: '@NorthPeakReal', title: 'Summit sunrise — extended cut', price: 2.99, kind: 'Real' as Kind, poster: U('photo-1506905925346-21bda4d32df4') },
   { id: 'x4', creator: '@CrimsonFrames', title: 'Impossible Worlds Collection', price: 7.99, kind: 'AI' as Kind, poster: U('photo-1542751371-adc38448a05e') },
 ];
-const PARTNERSHIP_OFFERS = [
-  { id: 'p1', brand: 'TrailMix Co.', amount: 250, deliverable: 'One clearly labeled partnership reel featuring their trail snacks on a real hike', terms: 'Creator keeps creative control. Paid partnership label required.' },
-  { id: 'p2', brand: 'Luma Lens', amount: 400, deliverable: 'One disclosed partnership reel showing their phone lens on a real shoot', terms: 'Disclosure at the start of the caption and on screen. No feed ads.' },
-  { id: 'p3', brand: 'Ember Outfitters', amount: 175, deliverable: 'One disclosed partnership post from a creator event', terms: 'Brand cannot buy algorithmic priority or extra views.' },
-];
+const PARTNERSHIP_OFFERS = BRAND_OFFERS;
 
 // Kids Safety prototype: simulated backend registry (kidsSafety.ts). Sample
 // reels enter as Pending Review; only simulated moderator-approved records can
@@ -260,7 +257,7 @@ function WebReelCard(props: any) {
   }) : null;
   return <ReelCardShell {...props} paused={paused} onTogglePause={() => setPaused(!paused)} media={media} />;
 }
-function ReelCardShell({ reel, height, liked, saved, following, kids, redStar, giftEligible, sound, reaction, onLike, onComment, onGift, onShare, onSave, onCreator, onFollow, onSound, onReact, paused, onTogglePause, media }: any) {
+function ReelCardShell({ reel, height, liked, saved, following, kids, redStar, giftEligible, sound, reaction, promotion, onPromotion, onLike, onComment, onGift, onShare, onSave, onCreator, onFollow, onSound, onReact, paused, onTogglePause, media }: any) {
   const c = creatorOf(reel.creator);
   return (
     <View style={{ width: W, height, backgroundColor: '#000' }}>
@@ -283,6 +280,16 @@ function ReelCardShell({ reel, height, liked, saved, following, kids, redStar, g
           <Icon name="music" size={15} />
           <Text style={s.soundLineText} numberOfLines={1}>{sound.title} · {sound.creator}{sound.demo ? ' · demo audio' : ''}</Text>
         </Pressable>}
+        {!kids && promotion && <View style={s.promotionChipWrap}>
+          <Text style={s.promotionDisclosure}>{disclosureLabel(promotion.disclosure).toUpperCase()} · SIMULATED</Text>
+          <Pressable onPress={onPromotion} style={s.promotionChip} accessibilityRole="button"
+            accessibilityLabel={`View product information for ${promotion.name}. ${disclosureLabel(promotion.disclosure)}. Voluntary, separate from video playback`}>
+            <Thumb uri={promotion.image} seed={promotion.id} style={s.promotionChipImg} />
+            <View style={{ flex: 1 }}><Text style={s.promotionChipTitle} numberOfLines={1}>{promotion.name}</Text>
+              <Text style={s.promotionChipSub}>Tap for product info · optional</Text></View>
+            <Text style={s.promotionChipArrow}>›</Text>
+          </Pressable>
+        </View>}
         <Text style={s.sampleLabel}>SAMPLE CREATOR · DEMO VIDEO</Text>
       </View>
       <View style={s.rail}>
@@ -428,7 +435,7 @@ function RipGoApp() {
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [following, setFollowing] = useState<Set<string>>(new Set(['@NovaCreates', '@NorthPeakReal']));
   const [blocked, setBlocked] = useState<Set<string>>(new Set());
-  const [sheet, setSheet] = useState<null | 'comments' | 'gift' | 'share' | 'save' | 'report' | 'earnings' | 'collections' | 'fanclub' | 'exclusive' | 'reactions' | 'emoji' | 'stickers' | 'messages'>(null);
+  const [sheet, setSheet] = useState<null | 'comments' | 'gift' | 'share' | 'save' | 'report' | 'earnings' | 'collections' | 'fanclub' | 'exclusive' | 'reactions' | 'emoji' | 'stickers' | 'messages' | 'product' | 'productReport'>(null);
   const [sheetReel, setSheetReel] = useState<Reel | null>(null);
   const [profileOf, setProfileOf] = useState<string | null>(null);
   const [profileTab, setProfileTab] = useState<'Videos' | 'Liked' | 'Collections'>('Videos');
@@ -441,7 +448,7 @@ function RipGoApp() {
   const [giftAnim, setGiftAnim] = useState<null | { icon: string; label: string; qty: number }>(null);
   const [giftToast, setGiftToast] = useState('');
   const giftAnimValue = useRef(new Animated.Value(0)).current;
-  const [businessPage, setBusinessPage] = useState<null | 'earnings' | 'fanclub' | 'exclusives' | 'partnerships' | 'redstar'>(null);
+  const [businessPage, setBusinessPage] = useState<null | 'earnings' | 'fanclub' | 'exclusives' | 'partnerships' | 'promotions' | 'redstar'>(null);
   const [showMoneyHistory, setShowMoneyHistory] = useState(false);
   const [joinedClubs, setJoinedClubs] = useState<Set<string>>(new Set());
   const [unlocked, setUnlocked] = useState<Set<string>>(new Set());
@@ -452,7 +459,7 @@ function RipGoApp() {
     { id: 'l2', label: 'Fan club memberships', amount: 27.944, detail: 'Gross $49.90 · simulated app-store fee (30%) −$14.97 · remaining $34.93 · RipGo 20% −$6.986 · creator 80% net $27.944' },
     { id: 'l3', label: 'Exclusive video sales', amount: 16.744, detail: 'Gross $29.90 · simulated app-store fee (30%) −$8.97 · remaining $20.93 · RipGo 20% −$4.186 · creator 80% net $16.744' },
   ]);
-  const [breakdown, setBreakdown] = useState({ gifts: 486.20, fanClub: 392.40, exclusives: 218.75, partnerships: 150.48 });
+  const [breakdown, setBreakdown] = useState({ gifts: 486.20, fanClub: 392.40, exclusives: 218.75, partnerships: 150.48, promotions: 64.80 });
   const [pending, setPending] = useState(145.83);
   const [available, setAvailable] = useState(1102.00);
   const [payouts, setPayouts] = useState<{ id: string; label: string; amount: number }[]>([{ id: 'pay1', label: 'Simulated payout — no bank transfer', amount: 420.00 }]);
@@ -464,6 +471,16 @@ function RipGoApp() {
   const [newExclusiveTitle, setNewExclusiveTitle] = useState('');
   const [newExclusivePrice, setNewExclusivePrice] = useState(2.99);
   const [partnershipStatus, setPartnershipStatus] = useState<Record<string, string>>({ p1: 'Offer', p2: 'Offer', p3: 'Offer' });
+  const [products, setProducts] = useState<PromotionProduct[]>(SAMPLE_PRODUCTS);
+  const [reelPromotions, setReelPromotions] = useState(SAMPLE_REEL_PROMOTIONS);
+  const [hiddenProducts, setHiddenProducts] = useState<Set<string>>(new Set());
+  const [selectedProduct, setSelectedProduct] = useState<PromotionProduct | null>(null);
+  const [promoName, setPromoName] = useState('');
+  const [promoDescription, setPromoDescription] = useState('');
+  const [promoLink, setPromoLink] = useState('https://example.com/my-product');
+  const [promoCollection, setPromoCollection] = useState('My Products');
+  const [promoDisclosure, setPromoDisclosure] = useState<DisclosureKind>('own-product');
+  const [promoReelId, setPromoReelId] = useState('');
   const [redStar, setRedStar] = useState(false);
   // Simulated backend: owns account Red Star state and gift earnings balances.
   // Every gift transaction is processed here and rejected before any charge or
@@ -637,7 +654,7 @@ function RipGoApp() {
   // window.alert() fired in the same tap that mounts the video feed can leave
   // a blank white page after dismissal. Entry confirmations use an in-app
   // notice banner instead, which also keeps the simulated sign-ins labeled.
-  const enterApp = (asKids = false, message = '') => { setKids(asKids); setScreen('app'); setTabState('Home'); setActive(0); if (asKids) { setSheet(null); setSettingsPage(null); setBusinessPage(null); setProfileOf(null); setKidsExitOpen(false); setSafetyOpen(false); setSafetyUnlocked(false); setSafetyPin(''); setSoundsOpen(false); setSoundPageId(null); stopPreview(); } if (message) setNotice(message); };
+  const enterApp = (asKids = false, message = '') => { setKids(asKids); setScreen('app'); setTabState('Home'); setActive(0); if (asKids) { setSheet(null); setSettingsPage(null); setBusinessPage(null); setProfileOf(null); setKidsExitOpen(false); setSafetyOpen(false); setSafetyUnlocked(false); setSafetyPin(''); setSelectedProduct(null); setSoundsOpen(false); setSoundPageId(null); stopPreview(); } if (message) setNotice(message); };
   const openSettings = (page: NonNullable<typeof settingsPage> = 'main') => {
     if (!canOpenSurface(kids, 'settings')) return;
     setDraftName(accountName); setDraftHandle(accountHandle.replace('@', '')); setDraftBio(accountBio); setDraftEmail(email);
@@ -659,10 +676,10 @@ function RipGoApp() {
     { text: 'Cancel', style: 'cancel' },
     { text: 'Log Out', style: 'destructive', onPress: () => { setSettingsPage(null); setSheet(null); setKids(false); setProfileOf(null); setTab('Home'); setScreen('welcome'); } },
   ]);
-  const totalEarnings = breakdown.gifts + breakdown.fanClub + breakdown.exclusives + breakdown.partnerships;
+  const totalEarnings = breakdown.gifts + breakdown.fanClub + breakdown.exclusives + breakdown.partnerships + breakdown.promotions;
   // Every simulated earning goes through this one path into the same Money Center
   // breakdown, pending balance and transaction history, using the one 80/20-after-fees formula.
-  const addEarning = (source: 'gifts' | 'fanClub' | 'exclusives' | 'partnerships', gross: number, label: string, channel: FeeChannel = 'store') => {
+  const addEarning = (source: 'gifts' | 'fanClub' | 'exclusives' | 'partnerships' | 'promotions', gross: number, label: string, channel: FeeChannel = 'store') => {
     const m = splitMath(gross, channel);
     setBreakdown(prev => ({ ...prev, [source]: prev[source] + m.creator }));
     setPending(prev => prev + m.creator);
@@ -719,6 +736,33 @@ function RipGoApp() {
     setPartnershipStatus({ ...partnershipStatus, [offer.id]: 'Accepted' });
     const m = addEarning('partnerships', offer.amount, `Brand partnership: ${offer.brand}`, 'direct');
     Alert.alert('Partnership accepted (simulated)', `${offer.brand}: ${splitDetail(offer.amount, 'direct')}. Your ${moneyExact(m.creator)} is pending in the Money Center. The post must be clearly labeled “Paid partnership with ${offer.brand}” and is never inserted into the regular feed as an ad.`);
+  };
+  const declinePartnership = (offer: any) => setPartnershipStatus(prev => ({ ...prev, [offer.id]: decideOffer((prev[offer.id] as any) || 'Offer', 'decline') }));
+  const openProduct = (product: PromotionProduct) => { if (kids || !canOpenSurface(kids, 'promotions')) return; setSelectedProduct(product); setSheet('product'); };
+  const openProductLink = (product: PromotionProduct) => {
+    // Explicit tap only: rendering/scrolling/autoplay never opens a seller site.
+    const action = productLinkAction(product, true);
+    if (!action.open || !action.url) { Alert.alert('Product link blocked', action.reason || 'This simulated product link is not safe to open.'); return; }
+    Alert.alert('Open seller website?', `${product.name}\n${action.url}\n\nThis is a simulated sample seller link. RipGo never redirects automatically — it opens only because you tapped.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Open Website', onPress: () => { Linking.openURL(action.url!).catch(() => Alert.alert('Could not open seller website', 'The simulated seller link could not be opened on this device.')); } },
+    ]);
+  };
+  const submitProductReport = (reason: string) => {
+    if (!selectedProduct) return;
+    const result = reportPromotion(hiddenProducts, selectedProduct.id, reason);
+    if (!result.accepted) { Alert.alert('Report not accepted', 'Choose a promotion report reason.'); return; }
+    setHiddenProducts(result.hiddenIds); setSheet(null); setSelectedProduct(null);
+    Alert.alert('Promotion reported (simulated)', `Reason: ${reason}. This product is hidden from you now. Production moderation would review scams, misleading promotions and prohibited products; no real report was sent in the prototype.`);
+  };
+  const addOwnProduct = () => {
+    const result = createProduct({ creator: accountHandle, name: promoName, description: promoDescription, image: U('photo-1493225457124-a3eb161ffa5f'), link: promoLink, collection: promoCollection, disclosure: promoDisclosure });
+    if (!result.ok) { Alert.alert('Check product details', result.reason); return; }
+    setProducts(prev => [result.product, ...prev]);
+    const targetReel = promoReelId || reels.find(r => r.creator === accountHandle || r.creator === '@you')?.id;
+    if (targetReel) setReelPromotions(prev => attachProductToReel(prev, targetReel, result.product.id));
+    setPromoName(''); setPromoDescription('');
+    Alert.alert('Product added to storefront (simulated)', `${result.product.name} is in “${result.product.collection}”${targetReel ? ' and attached as voluntary product info to your demo reel' : ''}. Disclosure: ${disclosureLabel(result.product.disclosure)}. It is not inserted into feeds as an ad, never interrupts playback, and does not buy reach.`);
   };
   const cashOut = () => {
     if (available <= 0) { Alert.alert('Nothing available yet', 'Simulated earnings become available after the pending period.'); return; }
@@ -809,7 +853,7 @@ function RipGoApp() {
             viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
             onMomentumScrollEnd={e => { const i = Math.max(0, Math.min(feedList.length - 1, Math.round(e.nativeEvent.contentOffset.y / feedH))); setActive(i); positions.current[feed] = i; }}
             renderItem={({ item, index }) => <ReelCard reel={item} active={index === active} height={feedH} kids={kids}
-              sound={soundOf(item.soundId)} reaction={reactionsFor(reactionState, item.id)}
+              sound={soundOf(item.soundId)} reaction={reactionsFor(reactionState, item.id)} promotion={promotionForReel(reelPromotions, products, item.id, hiddenProducts, kids)} onPromotion={() => { const product = promotionForReel(reelPromotions, products, item.id, hiddenProducts, kids); if (product) openProduct(product); }}
               onSound={() => { if (!kids && item.soundId) setSoundPageId(item.soundId); }}
               onReact={() => openSheet('reactions', item)}
               liked={liked.has(item.id)} saved={saved.has(item.id)} following={following.has(item.creator)} redStar={redStar} giftEligible={creatorCanReceiveGifts(item.creator)}
@@ -1006,6 +1050,31 @@ function RipGoApp() {
         <View style={s.disclosureCard}><Text style={s.disclosureLabel}>PAID PARTNERSHIP — DISCLOSED</Text>
           <Text style={s.rowSub}>Example: {pc.handle} works directly with a brand and labels it clearly. Partnerships are never disguised sponsored posts and are never inserted into the regular feed as ads.</Text></View>
       </View>}
+      {!kids && <View style={s.supportCard}>
+        <Text style={s.section}>{isOwnProfile ? 'My Creator Storefront' : `${pc.handle} Storefront`}</Text>
+        <Text style={s.rowSub}>Voluntary product showcase — browse only if you want. No ads interrupt videos, nothing is forced into your feed, and links open only when you tap. Sample products and simulated tracking.</Text>
+        {collectionsForCreator(products, isOwnProfile ? accountHandle : pc.handle, hiddenProducts).length === 0
+          && collectionsForCreator(products, '@you', hiddenProducts).length === 0
+          ? <Text style={[s.rowSub, { marginTop: 10 }]}>No products in this storefront yet.</Text>
+          : (isOwnProfile ? [...collectionsForCreator(products, accountHandle, hiddenProducts), ...(accountHandle === '@you' ? [] : collectionsForCreator(products, '@you', hiddenProducts))] : collectionsForCreator(products, pc.handle, hiddenProducts)).map(group =>
+            <View key={group.collection}>
+              <Text style={s.fieldLabel}>{group.collection}</Text>
+              {group.products.map(product =>
+                <Pressable key={product.id} style={s.exclusiveRow} onPress={() => openProduct(product)}
+                  accessibilityLabel={`View ${product.name}. ${disclosureLabel(product.disclosure)}. Simulated sample product`}>
+                  <Thumb uri={product.image} seed={product.id} style={s.exclusiveThumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.disclosureLabel}>{disclosureLabel(product.disclosure).toUpperCase()}</Text>
+                    <Text style={s.rowTitle}>{product.name}</Text>
+                    <Text style={s.rowSub} numberOfLines={2}>{product.description}</Text>
+                    {!!product.priceLabel && <Text style={s.rowSub}>{product.priceLabel} · simulated</Text>}
+                  </View>
+                  <Text style={s.chevron}>›</Text>
+                </Pressable>)}
+            </View>)}
+        {isOwnProfile && <Pressable style={s.ghostBtn} onPress={() => setBusinessPage('promotions')} accessibilityLabel="Manage Creator Promotions and storefront">
+          <Text style={s.ghostBtnText}>Manage Creator Promotions</Text></Pressable>}
+      </View>}
       {!kids && isOwnProfile && <Pressable style={s.earningsTeaser} onPress={() => setBusinessPage('earnings')}>
         <Icon name="coins" size={26} color={RED} />
         <View style={{ flex: 1 }}><Text style={s.rowTitle}>Creator Earnings</Text><Text style={s.rowSub}>Simulated balance and payouts</Text></View>
@@ -1014,7 +1083,8 @@ function RipGoApp() {
         <Text style={s.section}>Creator Business</Text>
         <SettingRow icon="star" title="My Fan Club" sub={`${ownClubMembers} members · ${money(ownClubPrice)}/month · you set the price`} onPress={() => setBusinessPage('fanclub')} />
         <SettingRow icon="lock" title="Paid Exclusive Content" sub={`${ownExclusives.length} listings · sell videos & collections`} onPress={() => setBusinessPage('exclusives')} />
-        <SettingRow icon="gift" title="Brand Partnerships" sub="Work directly with businesses, always disclosed" onPress={() => setBusinessPage('partnerships')} />
+        <SettingRow icon="gift" title="Creator Promotions" sub="Storefront, product info and voluntary promotions" onPress={() => setBusinessPage('promotions')} />
+        <SettingRow icon="gift" title="Brand Partnership Center" sub="Offers, deadlines, requirements, always disclosed" onPress={() => setBusinessPage('partnerships')} />
         <SettingRow icon="music" title="My Sounds & Music" sub="Original sounds, sound library, submit your music" onPress={() => { setSoundPickMode(false); setSoundsOpen(true); }} />
         <SettingRow icon="star" title={redStar ? 'Red Star Member ★' : 'Red Star Membership'} sub={redStar ? 'Active · $0.50/month simulated · no algorithmic priority' : '$0.50/month · required to receive gifts'} onPress={() => setBusinessPage('redstar')} />
       </>}
@@ -1472,6 +1542,28 @@ function RipGoApp() {
       <Text style={s.fine}>Simulated purchase — no real money moves. Paid exclusives do NOT require Red Star. Purchased exclusives stay in your Creator Business purchases.</Text>
     </Sheet>}
 
+    {!kids && sheet === 'product' && selectedProduct && <Sheet title="Product information" onClose={() => setSheet(null)}>
+      <Thumb uri={selectedProduct.image} seed={selectedProduct.id} style={s.exclusiveHero} />
+      <View style={s.disclosureCard}><Text style={s.disclosureLabel}>{disclosureLabel(selectedProduct.disclosure).toUpperCase()} · SIMULATED SAMPLE</Text>
+        <Text style={s.rowSub}>{isSponsored(selectedProduct.disclosure) ? 'This is a sponsored promotion and is labeled clearly. It was not inserted into the regular feed as an ad.' : 'This is creator product information, separate from video playback.'} No guaranteed earnings, no paid reach, and no automatic redirect.</Text></View>
+      <Text style={[s.rowTitle, { fontSize: 20, marginTop: 14 }]}>{selectedProduct.name}</Text>
+      <Text style={s.rowSub}>{selectedProduct.creator}{selectedProduct.brand ? ` · ${selectedProduct.brand}` : ''} · {selectedProduct.collection}{selectedProduct.priceLabel ? ` · ${selectedProduct.priceLabel}` : ''}</Text>
+      <Text style={[s.rowSub, { marginTop: 10 }]}>{selectedProduct.description}</Text>
+      <Text style={[s.rowSub, { marginTop: 10 }]}>Seller link (simulated): {selectedProduct.link}</Text>
+      <Pressable style={s.primaryBtn} onPress={() => openProductLink(selectedProduct)} accessibilityLabel={`Open seller website for ${selectedProduct.name}, simulated sample link`}>
+        <Text style={s.primaryBtnText}>View on Seller Website</Text></Pressable>
+      <Pressable style={s.ghostBtn} onPress={() => setSheet('productReport')} accessibilityLabel={`Report promotion for ${selectedProduct.name}`}>
+        <Text style={[s.ghostBtnText, { color: RED }]}>Report Promotion</Text></Pressable>
+      <Text style={s.fine}>Prototype only: sample product, simulated tracking, no real purchase or payment. The seller site opens only after your explicit tap and confirmation.</Text>
+    </Sheet>}
+
+    {!kids && sheet === 'productReport' && selectedProduct && <Sheet title="Report promotion" onClose={() => setSheet('product')}>
+      <Text style={s.rowSub}>Report scams, misleading promotions, prohibited products or undisclosed sponsorship. The product hides from you immediately in this prototype.</Text>
+      {PROMOTION_REPORT_REASONS.map(reason =>
+        <Pressable key={reason} style={s.creatorRow} onPress={() => submitProductReport(reason)} accessibilityLabel={`Report promotion: ${reason}`}>
+          <Text style={[s.rowTitle, { flex: 1 }]}>{reason}</Text><Text style={s.chevron}>›</Text></Pressable>)}
+    </Sheet>}
+
     {!kids && sheet === 'earnings' && <Sheet title="Creator Money Center" onClose={() => setSheet(null)}>
       <View style={s.earnCard}><Icon name="coins" size={30} color={RED} />
         <View><Text style={s.rowSub}>Total Earnings (simulated, net of fees)</Text><Text style={s.earnBig}>{money(totalEarnings)}</Text></View></View>
@@ -1486,8 +1578,8 @@ function RipGoApp() {
         <View style={{ width: 40 }} />
       </View>
       <ScrollView contentContainerStyle={s.settingsPage} keyboardShouldPersistTaps="handled">
-        {/* Wrapping nav: all five sections visible at once on narrow iPhones, no hidden horizontal scroll. */}
-        <View style={s.bizTabs}>{([['earnings', 'Earnings'], ['fanclub', 'Fan Clubs'], ['exclusives', 'Exclusives'], ['partnerships', 'Partnerships'], ['redstar', 'Red Star ★']] as const).map(([k, label]) =>
+        {/* Wrapping nav: all sections visible at once on narrow iPhones, no hidden horizontal scroll. */}
+        <View style={s.bizTabs}>{([['earnings', 'Earnings'], ['fanclub', 'Fan Clubs'], ['exclusives', 'Exclusives'], ['promotions', 'Promotions'], ['partnerships', 'Partnerships'], ['redstar', 'Red Star ★']] as const).map(([k, label]) =>
           <Pressable key={k} onPress={() => setBusinessPage(k)} style={[s.bizTab, businessPage === k && s.bizTabOn]}
             accessibilityLabel={`${label} section`} accessibilityRole="tab" accessibilityState={{ selected: businessPage === k }}>
             <Text style={[s.bizTabText, businessPage === k && s.bizTabTextOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
@@ -1505,7 +1597,7 @@ function RipGoApp() {
           <Pressable style={s.primaryBtn} onPress={cashOut} accessibilityLabel={`Cash out available simulated balance ${money(available)}`}><Text style={s.primaryBtnText}>Cash Out {money(available)} (simulated)</Text></Pressable>
           <Text style={s.section}>Earnings by source</Text>
           <Text style={s.rowSub}>Creator keeps 80% after the applicable external fee; RipGo keeps 20%. Tap a source for its fee rule.</Text>
-          {[['Gifts', breakdown.gifts, 'store'], ['Fan Clubs', breakdown.fanClub, 'store'], ['Paid Exclusives', breakdown.exclusives, 'store'], ['Brand Partnerships', breakdown.partnerships, 'direct']].map(([label, amt, channel]: any) =>
+          {[['Gifts', breakdown.gifts, 'store'], ['Fan Clubs', breakdown.fanClub, 'store'], ['Paid Exclusives', breakdown.exclusives, 'store'], ['Creator Promotions', breakdown.promotions, 'direct'], ['Brand Partnerships', breakdown.partnerships, 'direct']].map(([label, amt, channel]: any) =>
             <View key={label} style={s.moneySource}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ flex: 1 }}><Text style={s.rowTitle}>{label}</Text><Text style={s.rowSub}>Lifetime net · simulated</Text></View>
@@ -1587,24 +1679,71 @@ function RipGoApp() {
                 <Icon name="play" size={20} color={RED} /></Pressable>)}
         </>}
 
+        {businessPage === 'promotions' && <>
+          <Text style={s.section}>Creator Promotions</Text>
+          <Text style={s.rowSub}>Make money without turning RipGo into an advertising machine. Viewers watch ad-free: no commercials before videos, no interruptions, no pop-ups, no forced ads between videos, no sponsored videos secretly inserted into the regular feed, no automatic redirects, and no paid algorithmic boosts or pay-for-reach.</Text>
+          <View style={s.disclosureCard}><Text style={s.disclosureLabel}>VOLUNTARY + DISCLOSED · SIMULATED</Text>
+            <Text style={s.rowSub}>Attach product name, picture, description and seller link to your video or storefront. Product information stays separate from playback and opens only when a viewer voluntarily taps. Paid partnerships and free products must be labeled Sponsored. Promotions stay out of Kids Mode. Earnings are never guaranteed.</Text></View>
+          <Text style={s.section}>Add a product to your storefront</Text>
+          <TextInput style={s.input} value={promoName} onChangeText={setPromoName} placeholder="Product name" placeholderTextColor={MUTED} maxLength={80} accessibilityLabel="Product name" />
+          <TextInput style={s.input} value={promoDescription} onChangeText={setPromoDescription} placeholder="Honest product description" placeholderTextColor={MUTED} maxLength={240} multiline accessibilityLabel="Product description" />
+          <TextInput style={s.input} value={promoLink} onChangeText={setPromoLink} placeholder="https://seller.example/product" placeholderTextColor={MUTED} autoCapitalize="none" keyboardType="url" accessibilityLabel="Product seller link" />
+          <TextInput style={s.input} value={promoCollection} onChangeText={setPromoCollection} placeholder="Storefront collection" placeholderTextColor={MUTED} maxLength={60} accessibilityLabel="Storefront collection" />
+          <Text style={s.fieldLabel}>Disclosure</Text>
+          <View style={s.chipRow}>{([['own-product', "My own product"], ['recommendation', 'Recommendation'], ['paid-partnership', 'Paid partnership'], ['free-product', 'Free product']] as [DisclosureKind, string][]).map(([kind, label]) =>
+            <Pressable key={kind} onPress={() => setPromoDisclosure(kind)} style={[s.chip, promoDisclosure === kind && s.chipOn]}
+              accessibilityLabel={`Disclosure ${label}`} accessibilityState={{ selected: promoDisclosure === kind }}>
+              <Text style={s.chipText}>{promoDisclosure === kind ? '✓ ' : ''}{label}</Text></Pressable>)}</View>
+          <Text style={s.rowSub}>Selected label: {disclosureLabel(promoDisclosure)}. A sample product picture is used in this prototype; production would let you upload a picture and verify the seller link.</Text>
+          {ownReels.length > 0 && <>
+            <Text style={s.fieldLabel}>Attach to your demo reel (optional)</Text>
+            <View style={s.chipRow}>{ownReels.slice(0, 4).map(r =>
+              <Pressable key={r.id} onPress={() => setPromoReelId(promoReelId === r.id ? '' : r.id)} style={[s.chip, promoReelId === r.id && s.chipOn]}
+                accessibilityLabel={`Attach product to ${r.title}`} accessibilityState={{ selected: promoReelId === r.id }}>
+                <Text style={s.chipText} numberOfLines={1}>{promoReelId === r.id ? '✓ ' : ''}{r.title.slice(0, 28)}</Text></Pressable>)}</View>
+          </>}
+          <Pressable style={s.primaryBtn} onPress={addOwnProduct} accessibilityLabel="Add simulated product to storefront">
+            <Text style={s.primaryBtnText}>Add Product to Storefront (simulated)</Text></Pressable>
+          <Text style={s.section}>Your storefront collections</Text>
+          {[...collectionsForCreator(products, accountHandle, hiddenProducts), ...(accountHandle === '@you' ? [] : collectionsForCreator(products, '@you', hiddenProducts))].map(group =>
+            <View key={group.collection}>
+              <Text style={s.fieldLabel}>{group.collection}</Text>
+              {group.products.map(product =>
+                <Pressable key={product.id} style={s.exclusiveRow} onPress={() => openProduct(product)} accessibilityLabel={`Preview ${product.name} product information`}>
+                  <Thumb uri={product.image} seed={product.id} style={s.exclusiveThumb} />
+                  <View style={{ flex: 1 }}><Text style={s.disclosureLabel}>{disclosureLabel(product.disclosure).toUpperCase()}</Text>
+                    <Text style={s.rowTitle}>{product.name}</Text><Text style={s.rowSub} numberOfLines={2}>{product.description}</Text></View>
+                  <Text style={s.chevron}>›</Text></Pressable>)}
+            </View>)}
+          <Pressable style={s.ghostBtn} onPress={() => { const m = addEarning('promotions', 25, 'Creator Promotions sample commission', 'direct'); Alert.alert('Promotion earning simulated', `${splitDetail(25, 'direct')}. Your ${moneyExact(m.creator)} is pending in Money Center under Creator Promotions. This does not guarantee real sales or earnings.`); }}
+            accessibilityLabel="Simulate a Creator Promotions earning">
+            <Text style={s.ghostBtnText}>Simulate Promotion Earning ($25 gross)</Text></Pressable>
+          <Text style={s.fine}>Creator Promotions earnings use the same transparent split where it applies: gross minus applicable external fee, then creator 80% / RipGo 20%. Gifts, stickers, fan clubs, paid exclusives, direct brand partnerships, product promotions and storefronts all remain available.</Text>
+        </>}
+
         {businessPage === 'partnerships' && <>
-          <Text style={s.section}>Brand Partnerships</Text>
-          <Text style={s.rowSub}>Work directly with businesses. Every paid partnership must be clearly disclosed, is never a disguised sponsored post, and is never inserted into the regular feed as an ad. Brands cannot buy algorithmic priority or extra views.</Text>
+          <Text style={s.section}>Brand Partnership Center</Text>
+          <Text style={s.rowSub}>Simulated sample offers only — no real brands, payments or tracking. You decide what brands you work with and may accept or decline every offer. Paid partnerships and free products must be clearly labeled Sponsored, never disguised, never forced into anyone's feed, and brands cannot buy algorithmic priority or extra views. Partnership earnings track separately in Money Center.</Text>
           {PARTNERSHIP_OFFERS.map(offer =>
             <View key={offer.id} style={s.supportCard}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Text style={[s.rowTitle, { fontSize: 17 }]}>{offer.brand}</Text>
                 <Text style={[s.rowTitle, { color: RED }]}>{money(offer.amount)}</Text></View>
+              <Text style={s.disclosureLabel}>{disclosureLabel(offer.disclosure).toUpperCase()} · SIMULATED OFFER</Text>
+              <Text style={s.rowSub}>Proposed payment: {money(offer.amount)} simulated gross</Text>
               <Text style={s.rowSub}>{offer.deliverable}</Text>
+              <Text style={s.rowSub}>Requirements: {offer.requirements}</Text>
+              <Text style={s.rowSub}>{offer.deadline}</Text>
+              {!!offer.freeProduct && <Text style={s.rowSub}>Free product disclosure: {offer.freeProduct}</Text>}
               <Text style={s.rowSub}>{offer.terms}</Text>
               <FeeSummary gross={offer.amount} channel="direct" creatorLabel="You receive from this offer" />
               {partnershipStatus[offer.id] === 'Offer' && <View style={{ flexDirection: W < 400 ? 'column' : 'row', gap: 10, marginTop: 14 }}>
                 <Pressable style={[s.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={() => acceptPartnership(offer)}><Text style={s.primaryBtnText}>Accept Simulated Offer</Text></Pressable>
-                <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 0 }]} onPress={() => setPartnershipStatus({ ...partnershipStatus, [offer.id]: 'Declined' })}><Text style={s.ghostBtnText}>Decline</Text></Pressable>
+                <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 0 }]} onPress={() => declinePartnership(offer)}><Text style={s.ghostBtnText}>Decline</Text></Pressable>
               </View>}
               {partnershipStatus[offer.id] === 'Accepted' && <>
                 <View style={s.disclosureCard}><Text style={s.disclosureLabel}>PAID PARTNERSHIP WITH {offer.brand.toUpperCase()} — DISCLOSED</Text>
-                  <Text style={s.rowSub}>Preview: your partnership reel carries this label on screen and at the start of the caption. It appears on your profile for your followers — RipGo does not insert it into anyone's regular feed as an advertisement.</Text></View>
+                  <Text style={s.rowSub}>Preview: your sponsored video carries this label on screen and at the start of the caption, with voluntary product information separate from playback. RipGo does not insert it into anyone's regular feed as an advertisement and never redirects viewers automatically.</Text></View>
                 <Text style={[s.rowSub, { marginTop: 10 }]}>✓ Accepted (simulated) — net earnings are pending in the Money Center.</Text></>}
               {partnershipStatus[offer.id] === 'Declined' && <Text style={[s.rowSub, { marginTop: 10 }]}>Declined. No hard feelings — offers stay your choice.</Text>}
             </View>)}
@@ -1992,6 +2131,13 @@ const s = StyleSheet.create({
   emojiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 },
   emojiBtn: { width: (W - 76) / 5, minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: CARD },
   stickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
+  promotionChipWrap: { marginTop: 10, maxWidth: '100%' },
+  promotionDisclosure: { color: '#fff', backgroundColor: RED, alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, fontSize: 10, fontWeight: '900', letterSpacing: .8, marginBottom: 6 },
+  promotionChip: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(0,0,0,.72)', borderWidth: 1, borderColor: 'rgba(255,255,255,.45)', borderRadius: 14, padding: 8, maxWidth: '100%', minHeight: 54 },
+  promotionChipImg: { width: 38, height: 38, borderRadius: 9 },
+  promotionChipTitle: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  promotionChipSub: { color: '#d4d4d8', fontSize: 12, fontWeight: '600', marginTop: 2 },
+  promotionChipArrow: { color: '#fff', fontSize: 22, fontWeight: '700' },
   stickerBtn: { width: (W - 70) / 3, minHeight: 104, backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 8 },
   stickerLabel: { color: MUTED, fontSize: 11, fontWeight: '700', textAlign: 'center' },
 

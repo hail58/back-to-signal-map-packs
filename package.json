@@ -25,7 +25,7 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-kids-pin.mjs && node scripts/test-kids-containment.mjs && node scripts/test-gift-eligibility.mjs && node scripts/test-web-entry.mjs && node scripts/test-money-center.mjs && node scripts/test-kids-safety.mjs && node scripts/test-sounds-reactions.mjs",
+    "test": "node scripts/test-kids-pin.mjs && node scripts/test-kids-containment.mjs && node scripts/test-gift-eligibility.mjs && node scripts/test-web-entry.mjs && node scripts/test-money-center.mjs && node scripts/test-kids-safety.mjs && node scripts/test-sounds-reactions.mjs && node scripts/test-creator-promotions.mjs",
     "test:kids": "node scripts/test-kids-pin.mjs",
     "test:gifts": "node scripts/test-gift-eligibility.mjs",
     "test:web-entry": "node scripts/test-web-entry.mjs",
@@ -36,7 +36,8 @@
     "generate-sounds": "node scripts/generate-demo-sounds.mjs",
     "ensure-sounds": "node scripts/ensure-demo-sounds.cjs",
     "prepare": "node scripts/ensure-demo-sounds.cjs",
-    "prestart": "node scripts/ensure-demo-sounds.cjs"
+    "prestart": "node scripts/ensure-demo-sounds.cjs",
+    "test:creator-promotions": "node scripts/test-creator-promotions.mjs"
   },
   "version": "0.1.0"
 }

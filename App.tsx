@@ -268,6 +268,32 @@ function SplitBreakdown({ gross, channel = 'store', creatorLabel = 'Creator rece
     <View style={[s.breakdownRow, s.breakdownTotal]}><Text style={[s.rowTitle, { flex: 1 }]}>{creatorLabel}</Text><Text style={[s.rowTitle, { color: RED }]}>{moneyExact(m.creator)}</Text></View>
   </View>;
 }
+// Compact price line: detailed fee math only after tapping the price/offer.
+function FeeSummary({ gross, channel = 'store', creatorLabel = 'You receive', redStarMode = false }: { gross: number; channel?: FeeChannel; creatorLabel?: string; redStarMode?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const m = splitMath(gross, channel);
+  return <View>
+    <Pressable style={s.feeSummary} onPress={() => setOpen(!open)} accessibilityRole="button"
+      accessibilityLabel={`${creatorLabel} ${redStarMode ? '$0.35 per month' : moneyExact(m.creator)} simulated. Tap for fee details`}
+      accessibilityState={{ expanded: open }}>
+      <View style={{ flex: 1 }}><Text style={s.rowSub}>{creatorLabel} · simulated</Text>
+        <Text style={s.feeSummaryAmt}>{redStarMode ? '$0.35/mo' : moneyExact(m.creator)}</Text></View>
+      <Text style={s.feeDetailsLink}>{open ? 'Hide fees ‹' : 'Fee details ›'}</Text>
+    </Pressable>
+    {open && (redStarMode
+      ? <View style={s.breakdownCard}>
+          <View style={s.breakdownRow}><Text style={s.rowSub}>Red Star price (gross)</Text><Text style={s.rowTitle}>$0.50/mo</Text></View>
+          <View style={s.breakdownRow}><Text style={[s.rowSub, { flex: 1 }]}>Simulated app-store fee (30%)</Text><Text style={s.rowTitle}>−$0.15</Text></View>
+          <View style={[s.breakdownRow, s.breakdownTotal]}><Text style={[s.rowTitle, { flex: 1 }]}>RipGo receives</Text><Text style={[s.rowTitle, { color: RED }]}>$0.35/mo</Text></View>
+        </View>
+      : <SplitBreakdown gross={gross} channel={channel} creatorLabel={`${creatorLabel} (80% after fees)`} />)}
+  </View>;
+}
+function MoneyStat({ label, amount, sub, accent = false }: any) {
+  return <View style={[s.moneyStat, accent && s.moneyStatAccent]}>
+    <Text style={s.moneyStatLabel}>{label}</Text><Text style={s.moneyStatAmt}>{money(amount)}</Text>
+    <Text style={s.moneyStatSub}>{sub}</Text></View>;
+}
 function Sheet({ title, onClose, children }: any) {
   return <View style={s.sheetWrap}>
     <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
@@ -348,6 +374,7 @@ function RipGoApp() {
   const [giftToast, setGiftToast] = useState('');
   const giftAnimValue = useRef(new Animated.Value(0)).current;
   const [businessPage, setBusinessPage] = useState<null | 'earnings' | 'fanclub' | 'exclusives' | 'partnerships' | 'redstar'>(null);
+  const [showMoneyHistory, setShowMoneyHistory] = useState(false);
   const [joinedClubs, setJoinedClubs] = useState<Set<string>>(new Set());
   const [unlocked, setUnlocked] = useState<Set<string>>(new Set());
   const [selectedExclusive, setSelectedExclusive] = useState<any>(null);
@@ -942,26 +969,36 @@ function RipGoApp() {
         <View style={{ width: 40 }} />
       </View>
       <ScrollView contentContainerStyle={s.settingsPage} keyboardShouldPersistTaps="handled">
-        <View style={s.bizTabs}>{([['earnings', 'Earnings'], ['fanclub', 'Fan Club'], ['exclusives', 'Exclusives'], ['partnerships', 'Partnerships'], ['redstar', 'Red Star ★']] as const).map(([k, label]) =>
-          <Pressable key={k} onPress={() => setBusinessPage(k)} style={[s.chip, businessPage === k && s.chipOn]} accessibilityState={{ selected: businessPage === k }}>
-            <Text style={s.chipText}>{label}</Text></Pressable>)}</View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.bizTabs}>{([['earnings', 'Earnings'], ['fanclub', 'Fan Clubs'], ['exclusives', 'Exclusives'], ['partnerships', 'Partnerships'], ['redstar', 'Red Star ★']] as const).map(([k, label]) =>
+          <Pressable key={k} onPress={() => setBusinessPage(k)} style={[s.chip, businessPage === k && s.chipOn]} accessibilityLabel={`${label} section`} accessibilityState={{ selected: businessPage === k }}>
+            <Text style={s.chipText}>{label}</Text></Pressable>)}</ScrollView>
         <Text style={s.rowSub}>Simulated prototype — every dollar below is sample money. No real payments, subscriptions or payouts.</Text>
 
         {businessPage === 'earnings' && <>
-          <View style={[s.earnCard, { marginTop: 16 }]}><Icon name="coins" size={30} color={RED} />
-            <View><Text style={s.rowSub}>Total Earnings (simulated, net of fees)</Text><Text style={s.earnBig}>{money(totalEarnings)}</Text></View></View>
-          <Text style={s.section}>Where it came from</Text>
-          <View style={s.disclosureCard}><Text style={s.disclosureLabel}>ONE 80/20 SPLIT AFTER FEES</Text><Text style={s.rowSub}>{FEE_POLICY_TEXT} Little Heart check: $0.10 gross − $0.03 store fee = $0.07 remaining; creator 80% = $0.056, RipGo 20% = $0.014.</Text></View>
-          {[['Gifts', breakdown.gifts, 'Creator 80% after simulated 30% app-store fee'], ['Fan club subscriptions', breakdown.fanClub, 'Creator 80% after simulated 30% app-store fee'], ['Exclusive-content sales', breakdown.exclusives, 'Creator 80% after simulated 30% app-store fee'], ['Brand partnerships', breakdown.partnerships, 'Creator 80% after simulated 10% direct payment-processing fee (no app-store fee)']].map(([label, amt, sub]: any) =>
-            <View key={label} style={s.creatorRow}><View style={{ flex: 1 }}><Text style={s.rowTitle}>{label}</Text><Text style={s.rowSub}>{sub}</Text></View><Text style={s.rowTitle}>{money(amt)}</Text></View>)}
-          <Text style={s.section}>Balances</Text>
-          <View style={s.creatorRow}><Text style={[s.rowTitle, { flex: 1 }]}>Available for Simulated Payout</Text><Text style={s.rowTitle}>{money(available)}</Text></View>
-          <View style={s.creatorRow}><Text style={[s.rowTitle, { flex: 1 }]}>Pending (simulated)</Text><Text style={s.rowTitle}>{money(pending)}</Text></View>
-          <Pressable style={s.primaryBtn} onPress={cashOut}><Text style={s.primaryBtnText}>Cash Out {money(available)} (simulated)</Text></Pressable>
+          <Text style={s.section}>Earnings</Text>
+          <Text style={s.rowSub}>Simulated sample balances only — no real money was earned or transferred.</Text>
+          <View style={s.moneyGrid}>
+            <MoneyStat label="Lifetime Earnings" amount={totalEarnings} sub="Net creator share, simulated" accent />
+            <MoneyStat label="Pending Earnings" amount={pending} sub="Not yet available" />
+            <MoneyStat label="Available Balance" amount={available} sub="Ready for simulated payout" />
+          </View>
+          <Pressable style={s.primaryBtn} onPress={cashOut} accessibilityLabel={`Cash out available simulated balance ${money(available)}`}><Text style={s.primaryBtnText}>Cash Out {money(available)} (simulated)</Text></Pressable>
+          <Text style={s.section}>Earnings by source</Text>
+          <Text style={s.rowSub}>Creator keeps 80% after the applicable external fee; RipGo keeps 20%. Tap a source for its fee rule.</Text>
+          {[['Gifts', breakdown.gifts, 'store'], ['Fan Clubs', breakdown.fanClub, 'store'], ['Paid Exclusives', breakdown.exclusives, 'store'], ['Brand Partnerships', breakdown.partnerships, 'direct']].map(([label, amt, channel]: any) =>
+            <View key={label} style={s.moneySource}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={{ flex: 1 }}><Text style={s.rowTitle}>{label}</Text><Text style={s.rowSub}>Lifetime net · simulated</Text></View>
+                <Text style={s.rowTitle}>{money(amt)}</Text></View>
+              <FeeSummary gross={channel === 'direct' ? 250 : 0.10} channel={channel} creatorLabel={channel === 'direct' ? 'Example $250 partnership — you receive' : 'Example $0.10 in-app purchase — you receive'} />
+            </View>)}
           <View style={s.disclosureCard}><Text style={s.disclosureLabel}>{redStar ? '★ RED STAR ACTIVE — GIFT ELIGIBLE' : 'RED STAR REQUIRED TO RECEIVE GIFTS'}</Text>
             <Text style={s.rowSub}>{redStar ? 'You can receive gifts from your first eligible video — no follower minimum. Fan clubs and paid exclusives never required Red Star.' : 'Free accounts cannot receive gifts yet. Join Red Star ($0.50/mo simulated) to become gift-eligible. Fan clubs and paid exclusives do NOT require Red Star, and any balance you already earned stays yours.'}</Text></View>
           <Pressable style={s.ghostBtn} onPress={() => { const m = addGiftEarning(0.50, 'Rose gift received'); if (!m) { Alert.alert('Red Star required to receive gifts', `This Rose gift was not credited and your balances did not change. Pending ${money(pending)} and available ${money(available)} stay yours. Join Red Star to receive future gifts — fan clubs and paid exclusives work without it.`, [{ text: 'Not now', style: 'cancel' }, { text: 'View Red Star', onPress: () => setBusinessPage('redstar') }]); return; } Alert.alert('Rose gift received 🌹 (simulated)', `${giftDetail(0.50)}. Your ${moneyExact(m.creator)} is now pending in the Money Center. Gifts work from your first eligible video — no follower minimum.`); }}>
             <Text style={s.ghostBtnText}>Simulate Receiving a Rose Gift ($0.50){redStar ? '' : ' — Red Star required'}</Text></Pressable>
+          <Pressable style={s.ghostBtn} onPress={() => setShowMoneyHistory(!showMoneyHistory)} accessibilityState={{ expanded: showMoneyHistory }}>
+            <Text style={s.ghostBtnText}>{showMoneyHistory ? 'Hide Transaction History' : 'Show Transaction History'}</Text></Pressable>
+          {showMoneyHistory && <>
           <Text style={s.section}>Recent activity — gross, fee, remaining, RipGo 20%, creator 80%</Text>
           {ledger.slice(0, 10).map(l =>
             <View key={l.id} style={s.creatorRow}><View style={{ flex: 1 }}><Text style={s.rowTitle}>{l.label}</Text><Text style={s.rowSub}>{l.detail}</Text></View>
@@ -973,16 +1010,17 @@ function RipGoApp() {
           {purchases.length === 0 ? <Text style={s.rowSub}>Nothing yet — gifts you send, fan clubs you join, exclusives you buy and Red Star will appear here.</Text>
             : purchases.slice(0, 10).map(pur =>
               <View key={pur.id} style={s.creatorRow}><Text style={[s.rowTitle, { flex: 1 }]}>{pur.label}</Text><Text style={s.rowTitle}>{money(pur.amount)}</Text></View>)}
+          </>}
           <Text style={s.fine}>Creators should understand exactly what they earn: every line shows gross, the applicable simulated external fee, the remaining amount, RipGo's 20% and the creator's 80%. Real fee and payout terms must be documented before any real payments.</Text>
         </>}
 
         {businessPage === 'fanclub' && <>
-          <Text style={s.section}>My Fan Club</Text>
+          <Text style={s.section}>Fan Clubs</Text>
           <Text style={s.rowSub}>Monthly paid membership for your supporters — no Red Star required. You set your own price within platform rules ($0.99–$49.99 in this prototype). Nobody is forced to subscribe. Gifts are separate: only creators with an active Red Star can receive them.</Text>
           <View style={[s.earnCard, { marginTop: 16 }]}><Icon name="star" size={30} color={RED} />
             <View><Text style={s.rowSub}>{ownClubMembers} members (simulated)</Text><Text style={s.earnBig}>{money(ownClubPrice)}<Text style={{ fontSize: 16, color: MUTED }}>/mo</Text></Text>
             <Text style={s.rowSub}>You receive {moneyExact(splitMath(ownClubPrice, 'store').creator)} per member — 80% after the simulated 30% app-store fee</Text></View></View>
-          <SplitBreakdown gross={ownClubPrice} channel="store" creatorLabel="You receive per member (80% after fees)" />
+          <FeeSummary gross={ownClubPrice} channel="store" creatorLabel="You receive per member" />
           <Text style={s.fieldLabel}>Membership price (USD / month)</Text>
           <View style={s.chipRow}>{[2.99, 4.99, 9.99].map(pr =>
             <Pressable key={pr} onPress={() => { setOwnClubPrice(pr); setOwnClubPriceText(pr.toFixed(2)); }} style={[s.chip, ownClubPrice === pr && s.chipOn]}><Text style={s.chipText}>{money(pr)}</Text></Pressable>)}</View>
@@ -1003,7 +1041,7 @@ function RipGoApp() {
         </>}
 
         {businessPage === 'exclusives' && <>
-          <Text style={s.section}>Paid Exclusive Content</Text>
+          <Text style={s.section}>Paid Exclusives</Text>
           <Text style={s.rowSub}>Sell individual exclusive videos and collections — no Red Star required. Viewers buy access; you receive 80% of what remains after the simulated 30% app-store fee — the same split as gifts and fan clubs.</Text>
           {ownExclusives.map(x =>
             <View key={x.id} style={s.creatorRow}><Icon name="lock" size={22} color={RED} />
@@ -1014,7 +1052,7 @@ function RipGoApp() {
           <TextInput style={s.input} value={newExclusiveTitle} onChangeText={setNewExclusiveTitle} placeholder="Exclusive title or collection name" placeholderTextColor={MUTED} maxLength={80} />
           <View style={s.chipRow}>{[0.99, 2.99, 4.99, 9.99].map(pr =>
             <Pressable key={pr} onPress={() => setNewExclusivePrice(pr)} style={[s.chip, newExclusivePrice === pr && s.chipOn]}><Text style={s.chipText}>{money(pr)}</Text></Pressable>)}</View>
-          <SplitBreakdown gross={newExclusivePrice} channel="store" creatorLabel="You receive per sale (80% after fees)" />
+          <FeeSummary gross={newExclusivePrice} channel="store" creatorLabel="You receive per sale" />
           <Pressable style={s.primaryBtn} onPress={() => {
             if (!newExclusiveTitle.trim()) { Alert.alert('Give it a title first'); return; }
             setOwnExclusives([{ id: 'own' + Date.now(), title: newExclusiveTitle.trim(), price: newExclusivePrice, sales: 0 }, ...ownExclusives]);
@@ -1030,7 +1068,7 @@ function RipGoApp() {
         </>}
 
         {businessPage === 'partnerships' && <>
-          <Text style={s.section}>Creator Brand Partnerships (sample offers)</Text>
+          <Text style={s.section}>Brand Partnerships</Text>
           <Text style={s.rowSub}>Work directly with businesses. Every paid partnership must be clearly disclosed, is never a disguised sponsored post, and is never inserted into the regular feed as an ad. Brands cannot buy algorithmic priority or extra views.</Text>
           {PARTNERSHIP_OFFERS.map(offer =>
             <View key={offer.id} style={s.supportCard}>
@@ -1039,7 +1077,7 @@ function RipGoApp() {
                 <Text style={[s.rowTitle, { color: RED }]}>{money(offer.amount)}</Text></View>
               <Text style={s.rowSub}>{offer.deliverable}</Text>
               <Text style={s.rowSub}>{offer.terms}</Text>
-              <SplitBreakdown gross={offer.amount} channel="direct" creatorLabel="You receive (80% after fees)" />
+              <FeeSummary gross={offer.amount} channel="direct" creatorLabel="You receive from this offer" />
               {partnershipStatus[offer.id] === 'Offer' && <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
                 <Pressable style={[s.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={() => acceptPartnership(offer)}><Text style={s.primaryBtnText}>Accept Simulated Offer</Text></Pressable>
                 <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 0 }]} onPress={() => setPartnershipStatus({ ...partnershipStatus, [offer.id]: 'Declined' })}><Text style={s.ghostBtnText}>Decline</Text></Pressable>
@@ -1064,12 +1102,8 @@ function RipGoApp() {
             <View key={p} style={s.perkRow}><Icon name="star" size={18} color={RED} filled /><Text style={[s.rowTitle, { flex: 1 }]}>{p}</Text></View>)}
           <View style={s.disclosureCard}><Text style={s.disclosureLabel}>WHAT RED STAR DOES NOT DO</Text>
             <Text style={s.rowSub}>Red Star is required to receive gifts only — fan clubs and paid exclusives do NOT require it. It never buys algorithmic priority or extra views — discovery stays fair for new and smaller creators. The star shows an account passed basic security and impersonation checks; it does not falsely imply RipGo guarantees a person's content or identity beyond the checks actually performed.</Text></View>
-          <View style={s.breakdownCard}>
-            <View style={s.breakdownRow}><Text style={s.rowSub}>Red Star price (gross)</Text><Text style={s.rowTitle}>$0.50/mo</Text></View>
-            <View style={[s.breakdownRow, { alignItems: 'flex-start' }]}><Text style={[s.rowSub, { flex: 1 }]}>Simulated app-store fee (30% — in-app purchase)</Text><Text style={s.rowTitle}>−$0.15</Text></View>
-            <View style={[s.breakdownRow, s.breakdownTotal]}><Text style={[s.rowTitle, { flex: 1 }]}>RipGo receives</Text><Text style={[s.rowTitle, { color: RED }]}>$0.35/mo</Text></View>
-          </View>
-          <Text style={s.fine}>Red Star is a RipGo membership, not creator earnings, so there is no creator 80% share on it. Creator earnings (gifts, fan clubs, exclusives, partnerships) all use the one 80/20-after-fees split.</Text>
+          <FeeSummary gross={0.50} channel="store" creatorLabel="RipGo receives" redStarMode />
+          <Text style={s.fine}>Red Star is required for gift eligibility only — not fan clubs, paid exclusives or brand partnerships. It is a RipGo membership, not creator earnings, so there is no creator 80% share on it.</Text>
           {!redStar && <>
             <Text style={s.section}>Basic checks before joining (simulated)</Text>
             <Toggle label="Security check" sub="Confirm your account is secured (simulated)." value={redStarChecks.security} onChange={(v: boolean) => setRedStarChecks({ ...redStarChecks, security: v })} />
@@ -1390,7 +1424,17 @@ const s = StyleSheet.create({
   giftAnimWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 70, elevation: 70 },
   giftToast: { position: 'absolute', left: 20, right: 20, bottom: 112, backgroundColor: 'rgba(12,12,14,.94)', borderWidth: 1, borderColor: 'rgba(255,30,45,.65)', borderRadius: 16, padding: 16, alignItems: 'center' },
   giftToastTitle: { color: '#fff', fontSize: 17, fontWeight: '900' },
-  bizTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 },
+  bizTabs: { flexDirection: 'row', gap: 8, paddingBottom: 6, paddingRight: 8 },
+  moneyGrid: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  moneyStat: { flex: 1, backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, padding: 12, minHeight: 104 },
+  moneyStatAccent: { backgroundColor: CARD2, borderColor: 'rgba(255,30,45,.65)' },
+  moneyStatLabel: { color: MUTED, fontSize: 11, fontWeight: '800', letterSpacing: .4, textTransform: 'uppercase' },
+  moneyStatAmt: { color: '#fff', fontSize: 19, fontWeight: '900', letterSpacing: -.5, marginTop: 7 },
+  moneyStatSub: { color: MUTED, fontSize: 11, lineHeight: 15, marginTop: 5 },
+  moneySource: { backgroundColor: CARD, borderWidth: 1, borderColor: LINE, borderRadius: 16, padding: 14, marginTop: 10 },
+  feeSummary: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0a0a0c', borderWidth: 1, borderColor: LINE, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, marginTop: 12, minHeight: 52 },
+  feeSummaryAmt: { color: '#fff', fontSize: 17, fontWeight: '900', marginTop: 1 },
+  feeDetailsLink: { color: RED, fontSize: 13, fontWeight: '800' },
   noticeBar: { marginHorizontal: 16, marginBottom: 10, backgroundColor: 'rgba(255,30,45,.12)', borderWidth: 1, borderColor: 'rgba(255,30,45,.6)', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12 },
   noticeText: { color: '#fff', fontSize: 14, fontWeight: '700', lineHeight: 19 },
   sampleLabel: { color: '#fff', fontSize: 10, fontWeight: '900', letterSpacing: 1, marginTop: 7, textShadowColor: 'rgba(0,0,0,.92)', textShadowRadius: 7, textShadowOffset: { width: 0, height: 1 } },

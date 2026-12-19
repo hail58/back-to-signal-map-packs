@@ -1,0 +1,79 @@
+{
+  "version": "2026-12-19",
+  "packs": [
+    {
+      "id": "us-me",
+      "name": "Maine",
+      "kind": "state",
+      "version": "2026-12-19",
+      "bytes": 199091113,
+      "sha256": "330d7bd2448cfb339c555948f59f8ec2f105fb96973073d2ea7287fdad039107",
+      "tilesFile": "us-me.pmtiles",
+      "styleFile": "us-me-style.json",
+      "routingFile": "routing.btb",
+      "files": [
+        {
+          "name": "us-me.pmtiles",
+          "bytes": 134676066,
+          "sha256": "330d7bd2448cfb339c555948f59f8ec2f105fb96973073d2ea7287fdad039107"
+        },
+        {
+          "name": "us-me-style.json",
+          "bytes": 1843,
+          "sha256": "97024bb56c381d9f12de25d0ad9fe26fa294fca2b38800619649041012c5b850"
+        },
+        {
+          "name": "routing.btb",
+          "bytes": 63891438,
+          "sha256": "4aa776dfc53b80414b3141e7162c835ad4f7d8742fbfbb167f54e54c02f57364"
+        },
+        {
+          "name": "glyphs/Noto Sans Regular/0-255.pbf",
+          "bytes": 76044,
+          "sha256": "62c6d49b15fa836eb6aa45e259c7ca6762f44b011b09e47776efbe4a6db1b397",
+          "remoteName": "glyph-0-255.pbf"
+        },
+        {
+          "name": "glyphs/Noto Sans Regular/256-511.pbf",
+          "bytes": 127726,
+          "sha256": "2eca7561f9f566bcacfda5dd04fb5880baec1328ec0f5484678289a13994de8a",
+          "remoteName": "glyph-256-511.pbf"
+        },
+        {
+          "name": "glyphs/Noto Sans Regular/512-767.pbf",
+          "bytes": 94728,
+          "sha256": "6abc80badad0e823e228ab739515be257c8b33bc68bb077dd873030e9b2d143a",
+          "remoteName": "glyph-512-767.pbf"
+        },
+        {
+          "name": "glyphs/Noto Sans Regular/768-1023.pbf",
+          "bytes": 77034,
+          "sha256": "537ccbee79180f4f8b3f6d2bdd27df979260ce1a0358c40d7aa7db505d9b03aa",
+          "remoteName": "glyph-768-1023.pbf"
+        },
+        {
+          "name": "glyphs/Noto Sans Regular/8192-8447.pbf",
+          "bytes": 64220,
+          "sha256": "8ea977a587352fe31b4159ffdbc9a40be79056f2472017c742ea1e4a931864b9",
+          "remoteName": "glyph-8192-8447.pbf"
+        },
+        {
+          "name": "glyphs/Noto Sans Regular/8448-8703.pbf",
+          "bytes": 82014,
+          "sha256": "125b49cccfe95ac2f64b6bc2661871fba0081ff1b24f34c20bd29260b9351b57",
+          "remoteName": "glyph-8448-8703.pbf"
+        }
+      ],
+      "bbox": [
+        -71.08,
+        43.06,
+        -66.95,
+        47.46
+      ],
+      "minZoom": 0,
+      "maxZoom": 14,
+      "attribution": "\u00a9 OpenStreetMap contributors",
+      "downloadUrl": "https://media.githubusercontent.com/media/hail58/back-to-signal-map-packs/maine-pack/"
+    }
+  ]
+}

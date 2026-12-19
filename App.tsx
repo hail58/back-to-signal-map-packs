@@ -4,7 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { attemptKidsPin, cancelKidsPinExit } from './kidsPin';
-import { resolveTab, canOpenSurface, kidSafeOnly, type RipGoTab } from './kidsContainment';
+import { resolveTab, canOpenSurface, type RipGoTab } from './kidsContainment';
+import { SimulatedKidsModerationBackend, cleanSignals, KIDS_CATEGORIES, type KidsCategory, type ParentControls } from './kidsSafety';
 import { SimulatedGiftBackend, splitMath, splitDetail, giftMath, giftDetail, moneyExact, type FeeChannel } from './giftBackend';
 
 const { width: WIN_W, height: H } = Dimensions.get('window');
@@ -112,6 +113,23 @@ const PARTNERSHIP_OFFERS = [
   { id: 'p2', brand: 'Luma Lens', amount: 400, deliverable: 'One disclosed partnership reel showing their phone lens on a real shoot', terms: 'Disclosure at the start of the caption and on screen. No feed ads.' },
   { id: 'p3', brand: 'Ember Outfitters', amount: 175, deliverable: 'One disclosed partnership post from a creator event', terms: 'Brand cannot buy algorithmic priority or extra views.' },
 ];
+
+// Kids Safety prototype: simulated backend registry (kidsSafety.ts). Sample
+// reels enter as Pending Review; only simulated moderator-approved records can
+// reach Kids Mode. The old client kidSafe flag on sample data is NOT trusted.
+const kidsCategoryOf = (r: Reel): KidsCategory =>
+  /Dog|Park/.test(r.title + r.tags) ? 'Animals'
+  : /Waterfall|Forest|Beach|Climber|Nature/.test(r.title + r.tags) ? 'Nature'
+  : r.kind === 'AI' ? 'Animation' : 'Travel';
+function seedKidsBackend() {
+  const backend = new SimulatedKidsModerationBackend();
+  SAMPLE.forEach((r, i) => {
+    backend.submitVideo({ id: r.id, creatorId: r.creator, title: r.title, category: kidsCategoryOf(r), creatorLabels: [r.kind, kidsCategoryOf(r)], kidSafe: r.kidSafe });
+    if (r.kidSafe) backend.humanDecision(r.id, { reviewerId: 'simulated-moderator', reviewerRole: 'moderator', decision: 'approved', reason: 'Simulated review of sample demo video: age-appropriate.' });
+    else if (i % 3 === 0) { const sig = cleanSignals(); sig.frames!.dangerous_activities = 0.55; backend.runAutomatedModeration(r.id, sig); }
+  });
+  return backend;
+}
 const money = (n: number) => '$' + n.toFixed(2);
 const fmt = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(1).replace('.0', '')}K` : `${n}`;
 const creatorOf = (h: string) => CREATORS.find(c => c.handle === h) || CREATORS[0];
@@ -434,6 +452,17 @@ function RipGoApp() {
   const [lessAI, setLessAI] = useState(false);
   const [lessReal, setLessReal] = useState(false);
   const [kidsLimit, setKidsLimit] = useState(true);
+  const kidsBackend = useRef(seedKidsBackend()).current;
+  const [kidsVersion, setKidsVersion] = useState(0);
+  const bumpKids = () => setKidsVersion(v => v + 1);
+  const [parentControls, setParentControls] = useState<ParentControls>(() => ({
+    approvedCollectionIds: SAMPLE.filter(r => r.kidSafe).map(r => r.id), removedIds: [], restrictedCategories: [],
+  }));
+  const [safetyOpen, setSafetyOpen] = useState(false);
+  const [safetyUnlocked, setSafetyUnlocked] = useState(false);
+  const [safetyPin, setSafetyPin] = useState('');
+  const [safetyError, setSafetyError] = useState('');
+  const [safetyMessage, setSafetyMessage] = useState('');
   const [activity, setActivity] = useState([
     { id: 'n1', icon: 'heart', text: '@CrimsonFrames liked your comment', when: '12m', read: false },
     { id: 'n2', icon: 'gift', text: '@clipfan sent you a Star gift (simulated)', when: '1h', read: false },
@@ -445,13 +474,20 @@ function RipGoApp() {
 
   const visible = useMemo(() => reels.filter(r => !blocked.has(r.creator)), [reels, blocked]);
   const feedList = useMemo(() => {
-    // Kids Mode: approved kid-safe videos only, whatever feed was selected.
-    if (kids) return kidSafeOnly(visible);
+    // Kids Mode: only backend-approved videos that also pass parent controls.
+    // The client kidSafe flag is never trusted (see kidsSafety.ts).
+    if (kids) return kidsBackend.kidsFeed(visible, parentControls);
     return feed === 'AI Reels' ? visible.filter(r => r.kind === 'AI')
       : feed === 'Real Reels' ? visible.filter(r => r.kind === 'Real')
       : visible.filter(r => following.has(r.creator));
-  }, [visible, feed, following, kids]);
+  }, [visible, feed, following, kids, parentControls, kidsVersion]);
 
+  const lastKidsView = useRef('');
+  React.useEffect(() => {
+    if (!kids) return;
+    const current = feedList[Math.min(active, feedList.length - 1)];
+    if (current && lastKidsView.current !== current.id) { lastKidsView.current = current.id; kidsBackend.recordViewing(current.id); }
+  }, [kids, active, feedList]);
   const toggleSet = (set: Set<string>, setFn: any, key: string) => { const n = new Set(set); n.has(key) ? n.delete(key) : n.add(key); setFn(n); };
   const openSheet = (name: any, reel?: Reel) => { if (kids) return; if (reel) setSheetReel(reel); setSheet(name); };
   const switchFeed = (f: typeof feed) => { positions.current[feed] = active; setFeed(f); setActive(positions.current[f] || 0); };
@@ -459,7 +495,7 @@ function RipGoApp() {
   // window.alert() fired in the same tap that mounts the video feed can leave
   // a blank white page after dismissal. Entry confirmations use an in-app
   // notice banner instead, which also keeps the simulated sign-ins labeled.
-  const enterApp = (asKids = false, message = '') => { setKids(asKids); setScreen('app'); setTabState('Home'); setActive(0); if (asKids) { setSheet(null); setSettingsPage(null); setBusinessPage(null); setProfileOf(null); setKidsExitOpen(false); } if (message) setNotice(message); };
+  const enterApp = (asKids = false, message = '') => { setKids(asKids); setScreen('app'); setTabState('Home'); setActive(0); if (asKids) { setSheet(null); setSettingsPage(null); setBusinessPage(null); setProfileOf(null); setKidsExitOpen(false); setSafetyOpen(false); setSafetyUnlocked(false); setSafetyPin(''); } if (message) setNotice(message); };
   const openSettings = (page: NonNullable<typeof settingsPage> = 'main') => {
     if (!canOpenSurface(kids, 'settings')) return;
     setDraftName(accountName); setDraftHandle(accountHandle.replace('@', '')); setDraftBio(accountBio); setDraftEmail(email);
@@ -597,7 +633,7 @@ function RipGoApp() {
   const pc: Creator = isOwnProfile
     ? { ...creatorOf('@you'), handle: accountHandle, name: accountName, bio: accountBio, videos: ownReels.length, following: following.size }
     : creatorOf(profileHandle);
-  const profileReels = (kids ? visible.filter(r => r.kidSafe) : profileTab === 'Liked' ? visible.filter(r => liked.has(r.id))
+  const profileReels = (kids ? kidsBackend.kidsFeed(visible, parentControls) : profileTab === 'Liked' ? visible.filter(r => liked.has(r.id))
     : profileTab === 'Collections' ? visible.filter(r => saved.has(r.id))
     : isOwnProfile ? ownReels : visible.filter(r => r.creator === profileHandle));
 
@@ -647,7 +683,7 @@ function RipGoApp() {
         <Pressable key={ch} onPress={() => setExploreChip(ch)} style={[s.chip, exploreChip === ch && s.chipOn]}><Text style={s.chipText}>{ch}</Text></Pressable>)}</View>
       <View style={s.tileGrid}>
         {visible.filter(r => (exploreChip === 'AI' ? r.kind === 'AI' : exploreChip === 'Real' ? r.kind === 'Real' : true)
-          && (!kids || r.kidSafe)
+          && (!kids || kidsBackend.kidsFeed([r], parentControls).length > 0)
           && (r.title + r.creator + r.tags).toLowerCase().includes(query.toLowerCase())).map(r =>
           <Pressable key={r.id} style={s.tile} onPress={() => { switchFeed(r.kind === 'AI' ? 'AI Reels' : 'Real Reels'); setTab('Home'); }} accessibilityLabel={r.title}>
             <Thumb uri={thumbOf(r.poster)} seed={r.id} style={s.tileImg} />
@@ -705,8 +741,9 @@ function RipGoApp() {
       <Pressable style={[s.primaryBtn, !createKind && s.primaryBtnDisabled]} accessibilityState={{ disabled: !createKind }} onPress={() => {
         if (!createKind) { Alert.alert('Pick AI or Real first', 'Every RipGo reel must be clearly labeled so AI and Real never mix.'); return; }
         const reel: Reel = { id: 'u' + Date.now(), kind: createKind, creator: '@you', title: createTitle || 'My demo RipGo reel (not uploaded)', tags: createKind === 'AI' ? '#AI #MyCreation' : '#Real #MyVideo', likes: 0, comments: 0, shares: 0, poster: U(createKind === 'AI' ? 'photo-1542751371-adc38448a05e' : 'photo-1519046904884-53103b34b206'), uri: createKind === 'AI' ? V(35333) : V(44404) };
+        kidsBackend.submitVideo({ id: reel.id, creatorId: '@you', title: reel.title, category: 'Animation', creatorLabels: [createKind], kidSafe: true }); bumpKids();
         setReels([reel, ...reels]); setCreateTitle(''); setCreateKind(null); switchFeed(createKind === 'AI' ? 'AI Reels' : 'Real Reels'); positions.current[createKind === 'AI' ? 'AI Reels' : 'Real Reels'] = 0; setActive(0); setTab('Home');
-        Alert.alert('Demo reel added — not uploaded', `A sample ${createKind} reel using stock demo footage is at the top of the ${createKind} Reels feed on this device only. No real video was uploaded or published. Red Star creators can receive gifts from their first eligible video; fan clubs and exclusives do not require Red Star.`);
+        Alert.alert('Demo reel added — not uploaded', `A sample ${createKind} reel using stock demo footage is at the top of the ${createKind} Reels feed on this device only. No real video was uploaded or published. For Kids Mode it starts as Pending Review — creators cannot approve their own videos. Red Star creators can receive gifts from their first eligible video; fan clubs and exclusives do not require Red Star.`);
       }}><Text style={s.primaryBtnText}>Add Demo {createKind ? createKind + ' Reel' : 'Reel'} — Not Uploaded</Text></Pressable>
       <Text style={s.fine}>No built-in AI generation tools. Mislabeling AI as Real can remove a video in the full app.</Text>
     </ScrollView>}
@@ -822,6 +859,79 @@ function RipGoApp() {
       </ScrollView>
     </View>}
 
+
+    {!kids && safetyOpen && <View style={s.settingsOverlay} accessibilityLabel="Kids Safety and Parent Controls">
+      <View style={s.settingsHeader}>
+        <Pressable style={s.closeBtn} accessibilityLabel="Close Kids Safety" onPress={() => { setSafetyOpen(false); setSafetyUnlocked(false); setSafetyPin(''); }}>
+          <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>×</Text></Pressable>
+        <Text style={s.settingsTitle}>Kids Safety & Parent Controls</Text>
+      </View>
+      <ScrollView contentContainerStyle={s.settingsPage} keyboardShouldPersistTaps="handled">
+        <View style={s.fairCard}><Icon name="shield" size={24} color={RED} />
+          <View style={{ flex: 1 }}><Text style={s.rowTitle}>Prototype demonstration — not live moderation</Text>
+          <Text style={s.rowSub}>This simulates the production approval pipeline on this phone. No real video is scanned and no real moderator reviews anything yet. Production enforcement must run on RipGo's server, which never trusts a client-side kidSafe flag. Fail closed: pending, rejected, blocked, uncertain or unmoderated videos never enter Kids Mode.</Text></View>
+        </View>
+        {!safetyUnlocked ? <View style={s.formCard}>
+          <Text style={s.formTitle}>Parent controls are protected</Text>
+          <Text style={s.rowSub}>Enter the parent PIN to open parent controls. Prototype only: the PIN is hardcoded as 1234 for review. Production must use secure parent authentication, not a hardcoded PIN.</Text>
+          <TextInput style={s.input} placeholder="Parent PIN" placeholderTextColor={MUTED} keyboardType="number-pad" secureTextEntry value={safetyPin} onChangeText={t => { setSafetyPin(t); setSafetyError(''); }} maxLength={4} accessibilityLabel="Parent PIN for parent controls" />
+          {!!safetyError && <Text style={[s.rowSub, { color: RED, marginTop: 10 }]}>{safetyError}</Text>}
+          <Pressable style={s.primaryBtn} accessibilityLabel="Unlock parent controls" onPress={() => { const attempt = attemptKidsPin(safetyPin); setSafetyPin(attempt.nextPin); if (attempt.ok) { setSafetyError(''); setSafetyUnlocked(true); } else setSafetyError(attempt.error); }}>
+            <Text style={s.primaryBtnText}>Unlock Parent Controls</Text></Pressable>
+        </View> : <>
+          {!!safetyMessage && <View style={s.fairCard}><Text style={[s.rowSub, { flex: 1, marginTop: 0 }]}>{safetyMessage}</Text></View>}
+          <Text style={s.section}>Approval pipeline (simulated backend)</Text>
+          <Text style={s.rowSub}>Every new video starts Pending Review — never automatically approved. Automated checks cover frames, audio, captions, text and metadata for sexual content, violence, dangerous activities, bullying, exploitation and other age-inappropriate material. High-risk is blocked, uncertain goes to human moderation, only approved videos can enter Kids Mode. Creators must label accurately and cannot approve their own videos; misleading submissions can be reported and removed.</Text>
+          {([
+            ['Submit demo video (starts Pending)', () => { const id = 'demo-' + Date.now(); kidsBackend.submitVideo({ id, creatorId: '@you', title: 'Demo submission — puppy parade', category: 'Animals', creatorLabels: ['Real', 'Animals'], kidSafe: true }); setSafetyMessage('Submitted with a client kidSafe claim — ignored. Status: Pending Review. It cannot appear in Kids Mode.'); }],
+            ['Demo: clean automated checks', () => { const id = 'demo-' + Date.now(); kidsBackend.submitVideo({ id, creatorId: '@demo', title: 'Demo clean nature clip', category: 'Nature', creatorLabels: ['Real', 'Nature'] }); kidsBackend.runAutomatedModeration(id, cleanSignals()); setSafetyMessage('All modalities checked and low risk — approved by simulated automated policy. A parent can now add it to the collection below.'); }],
+            ['Demo: uncertain → human review', () => { const id = 'demo-' + Date.now(); kidsBackend.submitVideo({ id, creatorId: '@demo', title: 'Demo possible stunt clip', category: 'Sports', creatorLabels: ['Real', 'Sports'] }); const sig = cleanSignals(); sig.frames!.dangerous_activities = 0.55; kidsBackend.runAutomatedModeration(id, sig); setSafetyMessage('Uncertain dangerous-activity finding — routed to human moderation. Not in Kids Mode.'); }],
+            ['Demo: high-risk → blocked', () => { const id = 'demo-' + Date.now(); kidsBackend.submitVideo({ id, creatorId: '@demo', title: 'Demo high-risk clip', category: 'Comedy', creatorLabels: ['Real'] }); const sig = cleanSignals(); sig.audio!.violence = 0.92; kidsBackend.runAutomatedModeration(id, sig); setSafetyMessage('High-risk violence finding in audio — blocked from Kids Mode. The creator may appeal; it stays out during appeal.'); }],
+            ['Demo: moderation unavailable (fail closed)', () => { const id = 'demo-' + Date.now(); kidsBackend.submitVideo({ id, creatorId: '@demo', title: 'Demo unmoderated clip', category: 'Music', creatorLabels: ['Real', 'Music'] }); kidsBackend.runAutomatedModeration(id, null, { available: false }); setSafetyMessage('Moderation unavailable — fail closed. The video stays Pending Review and out of Kids Mode.'); }],
+            ['Demo: creator tries to self-approve', () => { const target = kidsBackend.listRecords().find(r => r.status === 'pending_review' || r.status === 'human_review'); if (!target) { setSafetyMessage('No pending video to test with — submit a demo video first.'); return; } const res = kidsBackend.humanDecision(target.id, { reviewerId: target.creatorId, reviewerRole: 'creator', decision: 'approved', reason: 'My own video is fine.' }); setSafetyMessage(res.ok ? 'Unexpected approval!' : 'Rejected by the simulated backend: ' + res.error); }],
+          ] as [string, () => void][]).map(([label, fn]) =>
+            <Pressable key={label} style={s.ghostBtn} accessibilityLabel={label} onPress={() => { fn(); bumpKids(); }}><Text style={s.ghostBtnText}>{label}</Text></Pressable>)}
+
+          <Text style={s.section}>Review queue & approved videos</Text>
+          {kidsBackend.listRecords().map(rec => {
+            const inCollection = (parentControls.approvedCollectionIds || []).includes(rec.id) && !parentControls.removedIds.includes(rec.id);
+            const lastDecision = rec.history[rec.history.length - 1];
+            return <View key={rec.id} style={s.creatorRow}><View style={{ flex: 1 }}>
+              <Text style={s.rowTitle}>{rec.title}</Text>
+              <Text style={s.rowSub}>{rec.creatorId} · {rec.category} · {rec.status.replace(/_/g, ' ').toUpperCase()}{rec.status === 'approved' ? (inCollection ? ' · in parent collection' : ' · not in parent collection') : ' · not in Kids Mode'}</Text>
+              {!!lastDecision && <Text style={s.rowSub}>{lastDecision.decidedBy} · {lastDecision.timestamp.slice(0, 10)} · {lastDecision.reason}</Text>}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 6 }}>
+                {(rec.status === 'pending_review' || rec.status === 'human_review') && <>
+                  <Pressable accessibilityLabel={`Simulated moderator approve ${rec.title}`} onPress={() => { const res = kidsBackend.humanDecision(rec.id, { reviewerId: 'simulated-moderator', reviewerRole: 'moderator', decision: 'approved', reason: 'Simulated human review: age-appropriate.' }); setSafetyMessage(res.ok ? 'Approved by simulated moderator. Parent may add it to the collection.' : res.error || ''); bumpKids(); }}><Text style={[s.link, { marginTop: 0 }]}>Moderator approve (sim)</Text></Pressable>
+                  <Pressable accessibilityLabel={`Simulated moderator reject ${rec.title}`} onPress={() => { kidsBackend.humanDecision(rec.id, { reviewerId: 'simulated-moderator', reviewerRole: 'moderator', decision: 'rejected', reason: 'Simulated human review: not age-appropriate for Kids Mode.' }); setSafetyMessage('Rejected by simulated moderator. It cannot appear in Kids Mode; the creator may appeal.'); bumpKids(); }}><Text style={[s.link, { marginTop: 0 }]}>Moderator reject (sim)</Text></Pressable>
+                </>}
+                {rec.status === 'approved' && (inCollection
+                  ? <Pressable accessibilityLabel={`Remove ${rec.title} from child collection`} onPress={() => { const res = kidsBackend.parentRemoveFromCollection(rec.id, parentControls, safetyUnlocked); setParentControls(res.controls); setSafetyMessage('Removed from your child’s approved collection.'); bumpKids(); }}><Text style={[s.link, { marginTop: 0 }]}>Remove from collection</Text></Pressable>
+                  : <Pressable accessibilityLabel={`Approve ${rec.title} for child collection`} onPress={() => { const res = kidsBackend.parentApproveToCollection(rec.id, parentControls, safetyUnlocked); setParentControls(res.controls); setSafetyMessage(res.ok ? 'Added to your child’s approved collection.' : res.error || ''); bumpKids(); }}><Text style={[s.link, { marginTop: 0 }]}>Approve for my child</Text></Pressable>)}
+                {rec.status === 'approved' && <Pressable accessibilityLabel={`Report ${rec.title}`} onPress={() => { kidsBackend.report(rec.id, { by: '@parent', reason: 'Parent report: misleading or unsafe label.' }); setSafetyMessage('Reported — pulled out of Kids Mode pending human review.'); bumpKids(); }}><Text style={[s.link, { marginTop: 0 }]}>Report</Text></Pressable>}
+                {(rec.status === 'rejected' || rec.status === 'blocked_high_risk') && <Pressable accessibilityLabel={`Appeal ${rec.title}`} onPress={() => { const res = kidsBackend.appeal(rec.id, { by: rec.creatorId, reason: 'Creator appeal (simulated): please re-review with context.' }); setSafetyMessage(res.ok ? 'Appeal filed — back to human review, still out of Kids Mode.' : res.error || ''); bumpKids(); }}><Text style={[s.link, { marginTop: 0 }]}>Creator appeal (sim)</Text></Pressable>}
+              </View>
+            </View></View>;
+          })}
+
+          <Text style={s.section}>Parent category restrictions</Text>
+          <Text style={s.rowSub}>Restricted categories never show for your child, even when a video is approved.</Text>
+          {KIDS_CATEGORIES.map(cat =>
+            <Toggle key={cat} label={`Allow ${cat}`} sub={parentControls.restrictedCategories.includes(cat) ? 'Restricted by parent' : 'Allowed if approved and in collection'}
+              value={!parentControls.restrictedCategories.includes(cat)}
+              onChange={(allow: boolean) => { const next = allow ? parentControls.restrictedCategories.filter(c => c !== cat) : [...parentControls.restrictedCategories, cat]; const res = kidsBackend.parentSetRestrictedCategories(next, parentControls, safetyUnlocked); setParentControls(res.controls); bumpKids(); }} />)}
+          <Toggle label="Kids daily time limit" sub="Parent control for RipGo Kids." value={kidsLimit} onChange={setKidsLimit} />
+
+          <Text style={s.section}>Viewing activity</Text>
+          {kidsBackend.viewingActivity.length === 0
+            ? <Text style={s.rowSub}>Nothing watched in Kids Mode yet this session. Approved videos your child watches will be listed here for parent review.</Text>
+            : kidsBackend.viewingActivity.slice(-10).reverse().map((a, i) => <Text key={i} style={s.rowSub}>• {a.title} — {a.watchedAt.slice(0, 16).replace('T', ' ')}</Text>)}
+
+          <Text style={s.section}>Production requirements (not live yet)</Text>
+          <Text style={s.rowSub}>Server-side approval registry and signed Kids feed, moderation provider integration (frames/audio/captions/text/metadata), staffed human moderation with reviewer identity/timestamp/reason audit, appeals, secure parent authentication, child-privacy legal review, and fail-closed queues. Estimated automated + human moderation: roughly $25–$125/mo at prototype scale, $200–$460/mo at 1,000 MAU, $1,060–$2,700/mo at 10,000 MAU including infra — planning ranges only, real quotes required. Full plan: KIDS_SAFETY.md in the project. No paid service is connected.</Text>
+        </>}
+      </ScrollView>
+    </View>}
     {!kids && giftAnim && <View style={s.giftAnimWrap} pointerEvents="none">
       {Array.from({ length: 14 }).map((_, i) =>
         <Animated.View key={i} style={{ position: 'absolute', bottom: 150, left: 24 + ((i * 53) % Math.max(60, W - 80)),
@@ -1152,6 +1262,7 @@ function RipGoApp() {
           <Text style={s.section}>Preferences</Text>
           <SettingRow icon="bell" title="Notification Settings" sub="Likes, comments, follows and gifts" onPress={() => openSettings('notifications')} />
           <SettingRow icon="sliders" title="Recommendation Preferences" sub="What RipGo learns and shows you" onPress={() => openSettings('recommendations')} />
+          <SettingRow icon="shield" title="Kids Safety & Parent Controls" sub="Prototype approval queue, parent collection, categories, viewing activity" onPress={() => { setSettingsPage(null); setSafetyOpen(true); setSafetyUnlocked(false); setSafetyPin(''); setSafetyError(''); }} />
           <Text style={s.section}>Creator Business</Text>
           <SettingRow icon="coins" title="Creator Money Center" sub="Gifts, fan club, exclusives, partnerships, payouts" onPress={() => { setSettingsPage(null); setBusinessPage('earnings'); }} />
           <SettingRow icon="star" title={redStar ? 'Red Star Member ★' : 'Red Star Membership'} sub={redStar ? 'Active · $0.50/month simulated' : '$0.50/month · required to receive gifts'} onPress={() => { setSettingsPage(null); setBusinessPage('redstar'); }} />
@@ -1232,7 +1343,7 @@ function RipGoApp() {
           {[
             ['How do AI Reels and Real Reels stay separate?', 'Every reel must be labeled AI or Real when it is published, and each feed only shows its own kind.'],
             ['How do creator gifts work?', 'Creators need an active Red Star to receive gifts, then can receive from their first eligible video — no follower minimum. Fan clubs and paid exclusives do not require Red Star. Cancelling Red Star stops future gift eligibility but keeps balances already earned. Gifts in this prototype are simulated; no real money moves.'],
-            ['How does Kids Mode work?', 'A parent enters a PIN to start and exit. Kids see only kid-safe reels, with no gifts, comments, messages or creating.'],
+            ['How does Kids Mode work?', 'A parent enters a PIN to start and exit. Kids see only moderation-approved reels that pass parent controls, with no gifts, comments, messages or creating. In this prototype the approval pipeline is a labeled simulation, not live moderation.'],
             ['Are there ads on RipGo?', 'No. RipGo is completely ad-free, with no disguised sponsored posts.'],
             ['How do fan clubs and exclusives work?', 'Creators set their own fan-club price and can sell exclusive videos or collections. Supporters can also just send gifts — nobody is forced to subscribe. All of it is simulated in this prototype.'],
             ['What is the Red Star?', 'A $0.50/month membership required to receive gifts (fan clubs and exclusives do not require it), with with a red-star identity and supporter recognition, after basic security and impersonation checks. It never buys algorithmic priority, and it does not guarantee a person’s content or identity beyond the checks actually performed.'],

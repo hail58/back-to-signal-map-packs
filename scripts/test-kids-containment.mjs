@@ -63,7 +63,8 @@ for (const tab of ALL_TABS) {
 }
 check('tab bar hidden entirely in Kids Mode', src.includes('{!kids && <View style={s.tabBar}>'));
 check('old Create/Activity alert-only block gone', !src.includes('Creating and notifications are turned off'));
-check('kids feed is kidSafeOnly regardless of feed selection', src.includes('if (kids) return kidSafeOnly(visible);'));
+check('kids feed is backend-approved + parent controls regardless of feed selection', src.includes('if (kids) return kidsBackend.kidsFeed(visible, parentControls);'));
+check('Kids Safety parent overlay cannot render in Kids Mode', src.includes('{!kids && safetyOpen &&'));
 check('feed tabs replaced by kid-safe label in Kids Mode', src.includes('Kid-safe videos only'));
 check('openSheet refused in Kids Mode', src.includes('const openSheet = (name: any, reel?: Reel) => { if (kids) return;'));
 check('openSettings refused in Kids Mode', src.includes("if (!canOpenSurface(kids, 'settings')) return;"));

@@ -88,3 +88,17 @@ Exact results for the committed pass are reported with the commit link.
 
 ## Kids Mode containment follow-up (Dec 19, 2026 iPhone test)
 Shane's iPhone test found Explore/Profile reachable and Create/Activity only alert-blocked in Kids Mode. Fixed: tab bar hidden entirely in Kids Mode; all navigation resolves through `kidsContainment.ts` (`resolveTab`) and rendering uses `effectiveTab`, so Explore/Create/Activity/Profile cannot surface even from stale state; kids feed is `kidSafeOnly` regardless of feed selection; sheets, settings and business overlays cannot render or open in Kids Mode; creator-profile tap and save/collections rail are inert/hidden. Regression coverage: `scripts/test-kids-containment.mjs` (every restricted tab and route). Parent Exit remains PIN-protected.
+
+## Kids Safety system follow-up (Dec 19, 2026)
+Prototype approval workflow added on this branch only: `kidsSafety.ts`
+simulated backend registry (pending-by-default, automated frame/audio/
+caption/text/metadata checks, high-risk block, uncertain-to-human, only
+approved enters Kids feed, creator cannot self-approve, client `kidSafe`
+claims ignored, fail-closed on moderation failure, decisions stored with
+reviewer identity/timestamp/reason, appeals stay out, reports pull approved
+videos out), PIN-gated parent controls (approved collection, removals,
+category restrictions, viewing activity), and `KIDS_SAFETY.md` production
+architecture, provider integration points, and estimated costs. Honest
+boundary: this is a labeled prototype demonstration, not live moderation;
+no paid service connected. Regression coverage:
+`scripts/test-kids-safety.mjs`.

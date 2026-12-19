@@ -3,6 +3,7 @@ import { Alert, Animated, Dimensions, FlatList, Image, KeyboardAvoidingView, Pla
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import Svg, { Path, Circle } from 'react-native-svg';
+import { attemptKidsPin, cancelKidsPinExit } from './kidsPin';
 import { SimulatedGiftBackend, splitMath, splitDetail, giftMath, giftDetail, moneyExact, type FeeChannel } from './giftBackend';
 
 const { width: WIN_W, height: H } = Dimensions.get('window');
@@ -21,7 +22,9 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
 const BG = '#000000', CARD = '#101012', CARD2 = '#17171a', RED = '#ff1e2d', RED_DARK = '#d90429', WHITE = '#ffffff', MUTED = '#a7a7ad', LINE = 'rgba(255,255,255,.13)';
 type Kind = 'AI' | 'Real';
 type Reel = { id: string; kind: Kind; creator: string; title: string; tags: string; likes: number; comments: number; shares: number; poster: string; uri: string; kidSafe?: boolean };
-type Creator = { handle: string; name: string; bio: string; avatar: string; followers: string; videos: number; following: number; kind: string; redStar: boolean };
+type Creator = { handle: string; name: string; bio: string; avatar: string; followers: string; videos: number; following: number; kind: string; redStar: boolean; verified?: boolean };
+// Sample creators are fictional demo accounts with no real verification status;
+// only a real production verification record may set verified:true.
 // Actual moving sample clips (Mixkit free stock previews). The old Google sample bucket returns 403, which left posters sitting still.
 const V = (id: number) => `https://assets.mixkit.co/videos/${id}/${id}-720.mp4`;
 const U = (id: string) => `https://images.unsplash.com/${id}?w=1200&q=88&auto=format&fit=crop`;
@@ -228,11 +231,12 @@ function ReelCardShell({ reel, height, liked, saved, following, kids, redStar, g
       <View style={s.caption}>
         <Pressable onPress={onCreator} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Thumb uri={thumbOf(c.avatar)} seed={c.handle} style={s.avatarSm} />
-          <Text style={s.creatorName}>{reel.creator}</Text><View style={s.verified}><Icon name="check" size={11} strokeWidth={3} /></View>{((reel.creator === '@you' && redStar) || CREATORS.find(c => c.handle === reel.creator)?.redStar) && <View style={s.redStarBadge}><Icon name="star" size={12} filled /></View>}
+          <Text style={s.creatorName}>{reel.creator}</Text>{c.verified === true && <View style={s.verified} accessibilityLabel="Verified creator"><Icon name="check" size={11} /></View>}{((reel.creator === '@you' && redStar) || CREATORS.find(c => c.handle === reel.creator)?.redStar) && <View style={s.redStarBadge}><Icon name="star" size={12} filled /></View>}
           {!kids && reel.creator !== '@you' && <Pressable onPress={onFollow} style={[s.followPill, following && s.followingPill]}><Text style={s.followPillText}>{following ? '✓ Following' : '+ Follow'}</Text></Pressable>}
         </Pressable>
         <Text style={s.captionTitle}>{reel.title}</Text>
         <Text style={s.captionTags}>{reel.tags}</Text>
+        <Text style={s.sampleLabel}>SAMPLE CREATOR · DEMO VIDEO</Text>
       </View>
       <View style={s.rail}>
         <RailBtn icon="heart" filled={liked} color={liked ? RED : '#fff'} label={fmt(reel.likes + (liked ? 1 : 0))} onPress={onLike} />
@@ -240,7 +244,7 @@ function ReelCardShell({ reel, height, liked, saved, following, kids, redStar, g
         {!kids && (giftEligible
           ? <RailBtn icon="gift" label="Gift" onPress={onGift} />
           : <RailBtn icon="gift" label="Gift" disabled accessibilityLabel={`Gift unavailable — ${reel.creator} needs Red Star to receive gifts`} />)}
-        <RailBtn icon="share" label={fmt(reel.shares)} onPress={onShare} />
+        {!kids && <RailBtn icon="share" label={fmt(reel.shares)} onPress={onShare} />}
         <RailBtn icon="bookmark" filled={saved} label={saved ? 'Saved' : 'Save'} onPress={onSave} small />
       </View>
     </View>
@@ -274,7 +278,7 @@ function Sheet({ title, onClose, children }: any) {
   </View>;
 }
 function Toggle({ label, sub, value, onChange }: any) {
-  return <Pressable onPress={() => onChange(!value)} style={s.toggleRow}>
+  return <Pressable onPress={() => onChange(!value)} style={s.toggleRow} accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: !!value }}>
     <View style={{ flex: 1 }}><Text style={s.rowTitle}>{label}</Text>{!!sub && <Text style={s.rowSub}>{sub}</Text>}</View>
     <View style={[s.toggle, value && s.toggleOn]}><View style={[s.toggleDot, value && s.toggleDotOn]} /></View></Pressable>;
 }
@@ -350,7 +354,7 @@ function RipGoApp() {
   const [breakdown, setBreakdown] = useState({ gifts: 486.20, fanClub: 392.40, exclusives: 218.75, partnerships: 150.48 });
   const [pending, setPending] = useState(145.83);
   const [available, setAvailable] = useState(1102.00);
-  const [payouts, setPayouts] = useState<{ id: string; label: string; amount: number }[]>([{ id: 'pay1', label: 'Payout to bank (simulated)', amount: 420.00 }]);
+  const [payouts, setPayouts] = useState<{ id: string; label: string; amount: number }[]>([{ id: 'pay1', label: 'Simulated payout — no bank transfer', amount: 420.00 }]);
   const [ownClubPrice, setOwnClubPrice] = useState(4.99);
   const [ownClubPriceText, setOwnClubPriceText] = useState('4.99');
   const [ownClubMembers, setOwnClubMembers] = useState(86);
@@ -389,6 +393,10 @@ function RipGoApp() {
   const [notifs, setNotifs] = useState({ likes: true, comments: true, follows: true, gifts: true, activity: true, paused: false });
   const [supportText, setSupportText] = useState(''); const [deleteText, setDeleteText] = useState('');
   const [pin, setPin] = useState('');
+  const [kidsExitOpen, setKidsExitOpen] = useState(false);
+  const [kidsExitPin, setKidsExitPin] = useState('');
+  const [kidsExitError, setKidsExitError] = useState('');
+  const [kidsGateError, setKidsGateError] = useState('');
   const [learn, setLearn] = useState(true);
   const [lessAI, setLessAI] = useState(false);
   const [lessReal, setLessReal] = useState(false);
@@ -502,7 +510,7 @@ function RipGoApp() {
   };
   const cashOut = () => {
     if (available <= 0) { Alert.alert('Nothing available yet', 'Simulated earnings become available after the pending period.'); return; }
-    setPayouts(prev => [{ id: 'pay' + Date.now(), label: 'Payout to bank (simulated)', amount: available }, ...prev]);
+    setPayouts(prev => [{ id: 'pay' + Date.now(), label: 'Simulated payout — no bank transfer', amount: available }, ...prev]);
     Alert.alert('Cash Out (simulated)', `${money(available)} simulated payout recorded in your payout history. No real money moved.`);
     setAvailable(0);
   };
@@ -538,11 +546,13 @@ function RipGoApp() {
         </View>}
         {screen === 'kidsGate' && <View style={s.formCard}>
           <Text style={s.formTitle}>RipGo Kids</Text>
-          <Text style={s.rowSub}>A protected space: parent-approved, kid-safe reels only, no gifts, no comments, no messages, no ads. A parent enters the PIN to start and to exit. (Prototype PIN: 1234)</Text>
-          <TextInput style={s.input} placeholder="Parent PIN" placeholderTextColor={MUTED} keyboardType="number-pad" secureTextEntry value={pin} onChangeText={setPin} maxLength={4} />
-          <Pressable style={s.primaryBtn} onPress={() => pin === '1234' ? (setPin(''), enterApp(true)) : Alert.alert('Wrong PIN', 'Parent approval is required. Prototype PIN is 1234.')}>
+          <Text style={s.rowSub}>A protected space: parent-approved, kid-safe reels only, no gifts, no comments, no messages, no ads. A parent enters the PIN to start and to exit.</Text>
+          <Text style={s.rowSub}>Prototype only: the PIN is hardcoded as 1234 for review. Production must use secure parent authentication, not a hardcoded PIN.</Text>
+          <TextInput style={s.input} placeholder="Parent PIN" placeholderTextColor={MUTED} keyboardType="number-pad" secureTextEntry value={pin} onChangeText={t => { setPin(t); setKidsGateError(''); }} maxLength={4} accessibilityLabel="Parent PIN" />
+          {!!kidsGateError && <Text style={[s.rowSub, { color: RED, marginTop: 10 }]}>{kidsGateError}</Text>}
+          <Pressable style={s.primaryBtn} accessibilityLabel="Parent approve and start Kids Mode" onPress={() => { const attempt = attemptKidsPin(pin); setPin(attempt.nextPin); if (attempt.ok) { setKidsGateError(''); enterApp(true); } else setKidsGateError(attempt.error); }}>
             <Text style={s.primaryBtnText}>Parent Approve & Start Kids Mode</Text></Pressable>
-          <Pressable onPress={() => setScreen('welcome')} accessibilityLabel="Back" hitSlop={12}><Text style={s.link}>← Back</Text></Pressable>
+          <Pressable onPress={() => { setPin(''); setKidsGateError(''); setScreen('welcome'); }} accessibilityLabel="Back" hitSlop={12}><Text style={s.link}>← Back</Text></Pressable>
         </View>}
       </ScrollView></View>;
   }
@@ -553,16 +563,16 @@ function RipGoApp() {
   const pc: Creator = isOwnProfile
     ? { ...creatorOf('@you'), handle: accountHandle, name: accountName, bio: accountBio, videos: ownReels.length, following: following.size }
     : creatorOf(profileHandle);
-  const profileReels = profileTab === 'Liked' ? visible.filter(r => liked.has(r.id))
+  const profileReels = (kids ? visible.filter(r => r.kidSafe) : profileTab === 'Liked' ? visible.filter(r => liked.has(r.id))
     : profileTab === 'Collections' ? visible.filter(r => saved.has(r.id))
-    : isOwnProfile ? ownReels : visible.filter(r => r.creator === profileHandle);
+    : isOwnProfile ? ownReels : visible.filter(r => r.creator === profileHandle));
 
   return <View style={s.root}><StatusBar style="light" />
     <View style={s.header}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Text style={s.headerLogo}>RipGo</Text>{redStar && <View style={s.redStarBadge}><Icon name="star" size={13} filled /></View>}</View>
       <View style={s.headerPill}><Text style={s.headerPillText}>{kids ? 'KIDS · PROTECTED' : 'SAMPLE · AD-FREE'}</Text></View>
       {kids
-        ? <Pressable onPress={() => Alert.prompt ? Alert.prompt('Parent PIN', 'Enter PIN to exit Kids Mode (1234)', t => { if (t === '1234') { setKids(false); setScreen('welcome'); } else Alert.alert('Wrong PIN'); }, 'secure-text') : setScreen('welcome')}><Text style={s.link}>Parent Exit</Text></Pressable>
+        ? <Pressable onPress={() => { setKidsExitPin(''); setKidsExitError(''); setKidsExitOpen(true); }} accessibilityLabel="Parent Exit, PIN required" hitSlop={10}><Text style={[s.link, { marginTop: 0 }]}>Parent Exit</Text></Pressable>
         : <Pressable onPress={() => openSettings('main')} accessibilityLabel="Open Settings and Account" hitSlop={8} style={s.headerIconBtn}><Icon name="sliders" size={22} /></Pressable>}
     </View>
 
@@ -589,12 +599,13 @@ function RipGoApp() {
               onLike={() => toggleSet(liked, setLiked, item.id)}
               onComment={() => openSheet('comments', item)} onGift={() => { setGiftSel(null); setGiftQty(1); openSheet('gift', item); }}
               onShare={() => openSheet('share', item)} onSave={() => openSheet('save', item)}
-              onCreator={() => { setProfileOf(item.creator); setProfileTab('Videos'); setTab('Profile'); }}
+              onCreator={() => { if (kids) return; setProfileOf(item.creator); setProfileTab('Videos'); setTab('Profile'); }}
               onFollow={() => toggleSet(following, setFollowing, item.creator)} />} />}
     </View>}
 
     {tab === 'Explore' && <ScrollView contentContainerStyle={s.page}>
       <Text style={s.pageTitle}>Explore</Text>
+      <Text style={s.pageSub}>Sample creators and demo videos only. Counts are sample data, not real engagement.</Text>
       <TextInput style={s.input} placeholder="Search creators, places, or tags" placeholderTextColor={MUTED} value={query} onChangeText={setQuery} />
       <View style={s.chipRow}>{['Trending', 'AI', 'Real', 'Creators'].map(ch =>
         <Pressable key={ch} onPress={() => setExploreChip(ch)} style={[s.chip, exploreChip === ch && s.chipOn]}><Text style={s.chipText}>{ch}</Text></Pressable>)}</View>
@@ -613,12 +624,12 @@ function RipGoApp() {
         <View style={{ flex: 1 }}><Text style={s.rowTitle}>Fair creator discovery</Text>
         <Text style={s.rowSub}>New and smaller creators get real discovery slots. Paying for a Red Star, a fan club, or anything else never buys algorithmic priority or extra views. RipGo stays completely ad-free.</Text></View>
       </View>
-      <Text style={s.section}>Creators to discover</Text>
-      {CREATORS.filter(c => c.handle !== '@you' && (c.handle + c.name + c.kind).toLowerCase().includes(query.toLowerCase())).map(c =>
+      <Text style={s.section}>{kids ? 'Sample creators are hidden in Kids Mode' : 'Sample creators to discover'}</Text>
+      {CREATORS.filter(c => !kids && c.handle !== '@you' && (c.handle + c.name + c.kind).toLowerCase().includes(query.toLowerCase())).map(c =>
         <Pressable key={c.handle} style={s.creatorRow} onPress={() => { setProfileOf(c.handle); setProfileTab('Videos'); setTab('Profile'); }}>
           <Thumb uri={thumbOf(c.avatar)} seed={c.handle} style={s.avatarMd} />
-          <View style={{ flex: 1 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Text style={s.rowTitle}>{c.handle}</Text><View style={s.verified}><Icon name="check" size={11} /></View></View>
-            <Text style={s.rowSub}>{c.kind} · {c.followers} followers</Text></View>
+          <View style={{ flex: 1 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Text style={s.rowTitle}>{c.handle}</Text>{c.verified === true && <View style={s.verified} accessibilityLabel="Verified creator"><Icon name="check" size={11} /></View>}</View>
+            <Text style={s.rowSub}>Sample creator · {c.kind} · {c.followers} sample followers</Text></View>
           {!kids && <Pressable style={[s.followPill, following.has(c.handle) && s.followingPill]} onPress={() => toggleSet(following, setFollowing, c.handle)}>
             <Text style={s.followPillText}>{following.has(c.handle) ? '✓ Following' : '+ Follow'}</Text></Pressable>}
         </Pressable>)}
@@ -626,16 +637,16 @@ function RipGoApp() {
 
     {tab === 'Create' && <ScrollView contentContainerStyle={s.page}>
       <Text style={s.pageTitle}>Create</Text>
-      <Text style={s.pageSub}>Upload a creation you made, or record something real. Every reel is labeled, so AI and Real never mix.</Text>
-      <Pressable style={s.createCard} onPress={() => Alert.alert('Upload Video (sample)', 'In the full app you pick a video from your phone. RipGo has no built-in AI video generator — you upload creations you made. Then you must label them AI or Real.')} accessibilityLabel="Upload video">
+      <Text style={s.pageSub}>Demo only: nothing is uploaded or recorded in this prototype. Preview how labeling works — every reel is labeled, so AI and Real never mix.</Text>
+      <Pressable style={s.createCard} onPress={() => Alert.alert('Upload is demo-only', 'No file picker opens and nothing uploads in this prototype. In production you would pick a video you made; RipGo has no built-in AI video generator.')} accessibilityLabel="Upload video demo only, does not upload">
         <View style={s.createIcon}><Icon name="upload" size={26} color={RED} /></View>
-        <View style={{ flex: 1 }}><Text style={s.createTitle}>Upload Video</Text>
-        <Text style={s.rowSub}>Share your AI or real creation · up to 10 minutes</Text></View>
+        <View style={{ flex: 1 }}><Text style={s.createTitle}>Upload Video (Demo)</Text>
+        <Text style={s.rowSub}>Does not upload anything in this prototype</Text></View>
         <Text style={s.chevron}>›</Text></Pressable>
-      <Pressable style={s.createCard} onPress={() => Alert.alert('Record Video (sample)', 'Camera recording is simulated in this prototype. Recorded videos are labeled Real unless you mark them AI.')} accessibilityLabel="Record video">
+      <Pressable style={s.createCard} onPress={() => Alert.alert('Recording is demo-only', 'The camera does not open and nothing is recorded in this prototype.')} accessibilityLabel="Record video demo only, does not record">
         <View style={s.createIcon}><Icon name="video" size={26} color={RED} /></View>
-        <View style={{ flex: 1 }}><Text style={s.createTitle}>Record Video</Text>
-        <Text style={s.rowSub}>Use your camera to create real content</Text></View>
+        <View style={{ flex: 1 }}><Text style={s.createTitle}>Record Video (Demo)</Text>
+        <Text style={s.rowSub}>Does not open the camera or record in this prototype</Text></View>
         <Text style={s.chevron}>›</Text></Pressable>
       <Text style={s.section}>Is this AI or Real?</Text>
       <Text style={s.pageSub}>Required. Your choice decides which feed it can appear in.</Text>
@@ -653,14 +664,14 @@ function RipGoApp() {
       <Text style={s.captionCount}>{createTitle.length}/120</Text>
       <View style={[s.publishState, createKind && s.publishStateReady]}>
         <Icon name={createKind ? 'check' : 'star'} size={18} color={createKind ? RED : MUTED} />
-        <Text style={[s.rowSub, { flex: 1, marginTop: 0 }]}>{createKind ? `Ready — this will publish to ${createKind} Reels only.` : 'Choose AI or Real above to enable publishing.'}</Text>
+        <Text style={[s.rowSub, { flex: 1, marginTop: 0 }]}>{createKind ? `Ready — this adds a local demo reel to ${createKind} Reels only. No video is uploaded.` : 'Choose AI or Real above to enable the demo.'}</Text>
       </View>
       <Pressable style={[s.primaryBtn, !createKind && s.primaryBtnDisabled]} accessibilityState={{ disabled: !createKind }} onPress={() => {
         if (!createKind) { Alert.alert('Pick AI or Real first', 'Every RipGo reel must be clearly labeled so AI and Real never mix.'); return; }
-        const reel: Reel = { id: 'u' + Date.now(), kind: createKind, creator: '@you', title: createTitle || 'My first RipGo reel 🎬', tags: createKind === 'AI' ? '#AI #MyCreation' : '#Real #MyVideo', likes: 0, comments: 0, shares: 0, poster: U(createKind === 'AI' ? 'photo-1542751371-adc38448a05e' : 'photo-1519046904884-53103b34b206'), uri: createKind === 'AI' ? V(35333) : V(44404) };
+        const reel: Reel = { id: 'u' + Date.now(), kind: createKind, creator: '@you', title: createTitle || 'My demo RipGo reel (not uploaded)', tags: createKind === 'AI' ? '#AI #MyCreation' : '#Real #MyVideo', likes: 0, comments: 0, shares: 0, poster: U(createKind === 'AI' ? 'photo-1542751371-adc38448a05e' : 'photo-1519046904884-53103b34b206'), uri: createKind === 'AI' ? V(35333) : V(44404) };
         setReels([reel, ...reels]); setCreateTitle(''); setCreateKind(null); switchFeed(createKind === 'AI' ? 'AI Reels' : 'Real Reels'); positions.current[createKind === 'AI' ? 'AI Reels' : 'Real Reels'] = 0; setActive(0); setTab('Home');
-        Alert.alert('Published (sample) 🎉', `Your ${createKind} Reel is at the top of the ${createKind} Reels feed. Red Star creators can receive gifts from their first eligible video; fan clubs and exclusives do not require Red Star.`);
-      }}><Text style={s.primaryBtnText}>Publish {createKind ? createKind + ' Reel' : 'Reel'}</Text></Pressable>
+        Alert.alert('Demo reel added — not uploaded', `A sample ${createKind} reel using stock demo footage is at the top of the ${createKind} Reels feed on this device only. No real video was uploaded or published. Red Star creators can receive gifts from their first eligible video; fan clubs and exclusives do not require Red Star.`);
+      }}><Text style={s.primaryBtnText}>Add Demo {createKind ? createKind + ' Reel' : 'Reel'} — Not Uploaded</Text></Pressable>
       <Text style={s.fine}>No built-in AI generation tools. Mislabeling AI as Real can remove a video in the full app.</Text>
     </ScrollView>}
 
@@ -673,18 +684,19 @@ function RipGoApp() {
         <View style={s.notifIcon}><Icon name={a.icon} size={20} color={a.read ? MUTED : RED} /></View>
         <View style={{ flex: 1 }}><Text style={s.rowTitle}>{a.text}</Text><Text style={s.rowSub}>{a.when} ago</Text></View>
         {!a.read && <View style={s.unreadDot} />}</Pressable>)}
-      <Text style={s.fine}>Sample notifications. Gifts and earnings here are simulated — no real money moves.</Text>
+      <Text style={s.fine}>Sample notifications from fake demo accounts. Gifts and earnings here are simulated — no real money moves or was earned.</Text>
     </ScrollView>}
 
     {tab === 'Profile' && <ScrollView contentContainerStyle={s.page}>
       <View style={{ alignItems: 'center' }}>
         <Thumb uri={thumbOf(pc.avatar)} seed={pc.handle} style={s.avatarLg} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 14 }}><Text style={[s.profileHandle, { marginTop: 0 }]}>{pc.handle}</Text><View style={s.verified}><Icon name="check" size={12} /></View>{((isOwnProfile && redStar) || (!isOwnProfile && pc.redStar)) && <View style={s.redStarBadge}><Icon name="star" size={13} filled /></View>}</View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 14 }}><Text style={[s.profileHandle, { marginTop: 0 }]}>{pc.handle}</Text>{pc.verified === true && <View style={s.verified} accessibilityLabel="Verified creator"><Icon name="check" size={12} /></View>}{((isOwnProfile && redStar) || (!isOwnProfile && pc.redStar)) && <View style={s.redStarBadge}><Icon name="star" size={13} filled /></View>}</View>
         <View style={s.statsRow}>
-          <Stat n={`${pc.videos}`} l="Videos" /><Stat n={pc.followers} l="Followers" /><Stat n={`${pc.following}`} l="Following" />
+          <Stat n={`${pc.videos}`} l="Sample Videos" /><Stat n={pc.followers} l="Sample Followers" /><Stat n={`${pc.following}`} l="Sample Following" />
         </View>
         <Text style={s.profileName}>{pc.name}</Text>
         <Text style={s.bio}>{pc.bio}</Text>
+        <Text style={s.sampleLabelDark}>{isOwnProfile ? 'DEMO ACCOUNT · SAMPLE DATA' : 'SAMPLE CREATOR · NOT VERIFIED'}</Text>
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
           {!kids && isOwnProfile && <Pressable style={[s.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={() => openSettings('edit')} accessibilityLabel="Edit Profile">
             <Text style={s.primaryBtnText}>Edit Profile</Text></Pressable>}
@@ -703,7 +715,7 @@ function RipGoApp() {
             onPress={() => { const r = visible.find(x => x.creator === pc.handle); if (r) { setGiftSel(null); setGiftQty(1); openSheet('gift', r); } }} accessibilityLabel={pc.redStar ? 'Send a gift' : `Gift unavailable — ${pc.handle} needs Red Star to receive gifts`}>
             <Text style={s.primaryBtnText}>{pc.redStar ? 'Send Gift' : 'Gifts — Red Star Required'}</Text></Pressable>
           <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 0 }]} onPress={() => openSheet('fanclub')} accessibilityLabel="View fan club">
-            <Text style={s.ghostBtnText}>{joinedClubs.has(pc.handle) ? '★ Fan Club Member' : `Join Fan Club · ${money(clubOf(pc.handle).price)}/mo`}</Text></Pressable>
+            <Text style={s.ghostBtnText}>{joinedClubs.has(pc.handle) ? '★ Fan Club Member' : `Join Simulated Fan Club · ${money(clubOf(pc.handle).price)}/mo`}</Text></Pressable>
         </View>
         <Text style={[s.rowSub, { marginTop: 10 }]}>{pc.redStar
           ? `Gift earnings credited in this prototype session: ${moneyExact(creatorGiftBalances[pc.handle] || 0)} (simulated).`
@@ -751,7 +763,7 @@ function RipGoApp() {
 
     <View style={s.tabBar}>
       {([['Home', 'home'], ['Explore', 'compass'], ['Create', 'plus'], ['Activity', 'bell'], ['Profile', 'user']] as const).map(([t, icon]) =>
-        <Pressable key={t} style={s.tabBtn} onPress={() => { if (kids && (t === 'Create' || t === 'Activity')) { Alert.alert('Kids Mode', 'Creating and notifications are turned off in the protected Kids experience.'); return; } if (t === 'Profile') setProfileOf(null); setTab(t); }} accessibilityState={{ selected: tab === t }}>
+        <Pressable key={t} style={s.tabBtn} onPress={() => { if (kids && (t === 'Create' || t === 'Activity')) { Alert.alert('Kids Mode', 'Creating and notifications are turned off in the protected Kids experience.'); return; } if (t === 'Profile') setProfileOf(null); setTab(t); }} accessibilityLabel={`${t} tab`} accessibilityState={{ selected: tab === t }}>
           {t === 'Create'
             ? <View style={s.createTab}><Icon name="plus" size={22} /></View>
             : <Icon name={icon} size={24} color={tab === t ? '#fff' : MUTED} filled={tab === t && t === 'Home'} />}
@@ -759,6 +771,20 @@ function RipGoApp() {
           {t === 'Activity' && unread > 0 && <View style={s.badge}><Text style={s.badgeText}>{unread}</Text></View>}
         </Pressable>)}
     </View>
+
+    {kids && kidsExitOpen && <View style={s.settingsOverlay} accessibilityLabel="Parent PIN required to exit Kids Mode">
+      <ScrollView contentContainerStyle={[s.settingsPage, { paddingTop: 90 }]}>
+        <View style={s.formCard}>
+          <Text style={s.formTitle}>Parent Exit</Text>
+          <Text style={s.rowSub}>Enter the parent PIN to exit Kids Mode. A wrong PIN never exits, and Cancel returns to Kids Mode.</Text>
+          <Text style={s.rowSub}>Prototype only: the PIN is hardcoded as 1234 for review. Production must use secure parent authentication, not a hardcoded PIN.</Text>
+          <TextInput style={s.input} placeholder="Parent PIN" placeholderTextColor={MUTED} keyboardType="number-pad" secureTextEntry value={kidsExitPin} onChangeText={t => { setKidsExitPin(t); setKidsExitError(''); }} maxLength={4} accessibilityLabel="Parent PIN to exit Kids Mode" autoFocus />
+          {!!kidsExitError && <Text style={[s.rowSub, { color: RED, marginTop: 10 }]}>{kidsExitError}</Text>}
+          <Pressable style={s.primaryBtn} accessibilityLabel="Confirm parent PIN and exit Kids Mode" onPress={() => { const attempt = attemptKidsPin(kidsExitPin); setKidsExitPin(attempt.nextPin); if (attempt.shouldExitKidsMode) { setKidsExitError(''); setKidsExitOpen(false); setKids(false); setTab('Home'); setScreen('welcome'); } else setKidsExitError(attempt.error); }}><Text style={s.primaryBtnText}>Exit Kids Mode</Text></Pressable>
+          <Pressable style={s.ghostBtn} accessibilityLabel="Cancel and return to Kids Mode" onPress={() => { const cancel = cancelKidsPinExit(); setKidsExitPin(cancel.nextPin); setKidsExitError(''); setKidsExitOpen(false); }}><Text style={s.ghostBtnText}>Cancel — Stay in Kids Mode</Text></Pressable>
+        </View>
+      </ScrollView>
+    </View>}
 
     {giftAnim && <View style={s.giftAnimWrap} pointerEvents="none">
       {Array.from({ length: 14 }).map((_, i) =>
@@ -768,9 +794,10 @@ function RipGoApp() {
             { scale: giftAnimValue.interpolate({ inputRange: [0, .3, 1], outputRange: [.6, 1.25, 1] }) }] }}>
           <Icon name={giftAnim.icon} size={30 + (i % 3) * 8} color={RED} filled={giftAnim.icon === 'heart' || giftAnim.icon === 'star'} />
         </Animated.View>)}
-      {!!giftToast && <View style={s.giftToast}><Text style={s.giftToastTitle}>{giftAnim.qty > 1 ? `${giftAnim.qty} × ` : ''}{giftAnim.label} sent 🎁</Text><Text style={s.rowSub}>{giftToast}</Text></View>}
+      {!!giftToast && <View style={s.giftToast}><Text style={s.giftToastTitle}>{giftAnim.qty > 1 ? `${giftAnim.qty} × ` : ''}{giftAnim.label} sent (simulated)</Text><Text style={s.rowSub}>{giftToast}</Text></View>}
     </View>}
-    {sheet === 'comments' && sheetReel && <Sheet title={`Comments · ${sheetReel.creator}`} onClose={() => setSheet(null)}>
+    {sheet === 'comments' && sheetReel && <Sheet title={`Sample comments · ${sheetReel.creator}`} onClose={() => setSheet(null)}>
+      <Text style={s.rowSub}>Fake demo accounts and sample comments. Posting here stays in this prototype session.</Text>
       {[...(comments[sheetReel.id] || []), { author: '@clipfan', text: 'This is exactly why I opened RipGo 🔥' }, { author: '@wanderer.mae', text: sheetReel.kind === 'AI' ? 'The AI label makes this easy to trust.' : 'Real and it shows. Beautiful.' }].map((c, i) =>
         <View key={i} style={s.commentRow}><Text style={s.rowTitle}>{c.author}</Text><Text style={{ color: '#eee' }}>{c.text}</Text></View>)}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
@@ -820,7 +847,7 @@ function RipGoApp() {
           setActivity(prev => [{ id: 'n' + Date.now(), icon: 'gift', text: `You sent ${giftQty} × ${g.n} to ${sheetReel.creator} (simulated)`, when: 'now', read: false }, ...prev]);
           setSheet(null);
           triggerGiftAnimation(g.e, g.n, giftQty, `${giftDetail(gross)}. ${sheetReel.creator} gift earnings balance: ${moneyExact(result.recipientGiftEarningsBalance)} (simulated). No real money moved.`);
-        }}><Text style={s.primaryBtnText}>Send {giftQty > 1 ? `${giftQty} × ` : ''}{g.n} · {money(gross)}</Text></Pressable>
+        }}><Text style={s.primaryBtnText}>Send Simulated {giftQty > 1 ? `${giftQty} × ` : ''}{g.n} · {money(gross)}</Text></Pressable>
       </>; })()}
       {giftSel === null && <Text style={[s.fine, { textAlign: 'center' }]}>Pick a gift to see the gross, fees and creator net before sending.</Text>}
       <Text style={[s.fine, { textAlign: 'center' }]}>Your Balance: {balance.toLocaleString()} coins · {sentGifts} gifts sent (sample)</Text>
@@ -888,7 +915,7 @@ function RipGoApp() {
       <SplitBreakdown gross={selectedExclusive.price} channel="store" creatorLabel={`${selectedExclusive.creator} receives (80% after fees)`} />
       <Text style={s.fine}>{FEE_POLICY_TEXT}</Text>
       <Pressable style={s.primaryBtn} onPress={() => buyExclusive(selectedExclusive)}>
-        <Text style={s.primaryBtnText}>{unlocked.has(selectedExclusive.id) ? '▶ Watch Exclusive' : `Buy Access · ${money(selectedExclusive.price)}`}</Text></Pressable>
+        <Text style={s.primaryBtnText}>{unlocked.has(selectedExclusive.id) ? '▶ Watch Sample Exclusive' : `Buy Simulated Access · ${money(selectedExclusive.price)}`}</Text></Pressable>
       <Text style={s.fine}>Simulated purchase — no real money moves. Paid exclusives do NOT require Red Star. Purchased exclusives stay in your Creator Business purchases.</Text>
     </Sheet>}
 
@@ -919,8 +946,8 @@ function RipGoApp() {
           {[['Gifts', breakdown.gifts, 'Creator 80% after simulated 30% app-store fee'], ['Fan club subscriptions', breakdown.fanClub, 'Creator 80% after simulated 30% app-store fee'], ['Exclusive-content sales', breakdown.exclusives, 'Creator 80% after simulated 30% app-store fee'], ['Brand partnerships', breakdown.partnerships, 'Creator 80% after simulated 10% direct payment-processing fee (no app-store fee)']].map(([label, amt, sub]: any) =>
             <View key={label} style={s.creatorRow}><View style={{ flex: 1 }}><Text style={s.rowTitle}>{label}</Text><Text style={s.rowSub}>{sub}</Text></View><Text style={s.rowTitle}>{money(amt)}</Text></View>)}
           <Text style={s.section}>Balances</Text>
-          <View style={s.creatorRow}><Text style={[s.rowTitle, { flex: 1 }]}>Available for Payout</Text><Text style={s.rowTitle}>{money(available)}</Text></View>
-          <View style={s.creatorRow}><Text style={[s.rowTitle, { flex: 1 }]}>Pending</Text><Text style={s.rowTitle}>{money(pending)}</Text></View>
+          <View style={s.creatorRow}><Text style={[s.rowTitle, { flex: 1 }]}>Available for Simulated Payout</Text><Text style={s.rowTitle}>{money(available)}</Text></View>
+          <View style={s.creatorRow}><Text style={[s.rowTitle, { flex: 1 }]}>Pending (simulated)</Text><Text style={s.rowTitle}>{money(pending)}</Text></View>
           <Pressable style={s.primaryBtn} onPress={cashOut}><Text style={s.primaryBtnText}>Cash Out {money(available)} (simulated)</Text></Pressable>
           <View style={s.disclosureCard}><Text style={s.disclosureLabel}>{redStar ? '★ RED STAR ACTIVE — GIFT ELIGIBLE' : 'RED STAR REQUIRED TO RECEIVE GIFTS'}</Text>
             <Text style={s.rowSub}>{redStar ? 'You can receive gifts from your first eligible video — no follower minimum. Fan clubs and paid exclusives never required Red Star.' : 'Free accounts cannot receive gifts yet. Join Red Star ($0.50/mo simulated) to become gift-eligible. Fan clubs and paid exclusives do NOT require Red Star, and any balance you already earned stays yours.'}</Text></View>
@@ -930,10 +957,10 @@ function RipGoApp() {
           {ledger.slice(0, 10).map(l =>
             <View key={l.id} style={s.creatorRow}><View style={{ flex: 1 }}><Text style={s.rowTitle}>{l.label}</Text><Text style={s.rowSub}>{l.detail}</Text></View>
               <Text style={{ color: RED, fontWeight: '800' }}>+{money(l.amount)}</Text></View>)}
-          <Text style={s.section}>Payout history</Text>
+          <Text style={s.section}>Simulated payout history — no money transferred</Text>
           {payouts.map(pay =>
             <View key={pay.id} style={s.creatorRow}><Text style={[s.rowTitle, { flex: 1 }]}>{pay.label}</Text><Text style={s.rowTitle}>−{money(pay.amount)}</Text></View>)}
-          <Text style={s.section}>Your purchases & memberships</Text>
+          <Text style={s.section}>Your simulated purchases & memberships</Text>
           {purchases.length === 0 ? <Text style={s.rowSub}>Nothing yet — gifts you send, fan clubs you join, exclusives you buy and Red Star will appear here.</Text>
             : purchases.slice(0, 10).map(pur =>
               <View key={pur.id} style={s.creatorRow}><Text style={[s.rowTitle, { flex: 1 }]}>{pur.label}</Text><Text style={s.rowTitle}>{money(pur.amount)}</Text></View>)}
@@ -983,7 +1010,7 @@ function RipGoApp() {
             if (!newExclusiveTitle.trim()) { Alert.alert('Give it a title first'); return; }
             setOwnExclusives([{ id: 'own' + Date.now(), title: newExclusiveTitle.trim(), price: newExclusivePrice, sales: 0 }, ...ownExclusives]);
             setNewExclusiveTitle(''); Alert.alert('Exclusive listed (simulated)', `“${newExclusiveTitle.trim()}” is for sale at ${money(newExclusivePrice)}. Buyers unlock it instantly; sales land in the Money Center.`);
-          }}><Text style={s.primaryBtnText}>List Exclusive · {money(newExclusivePrice)}</Text></Pressable>
+          }}><Text style={s.primaryBtnText}>List Simulated Exclusive · {money(newExclusivePrice)}</Text></Pressable>
           <Text style={s.section}>Exclusives you bought</Text>
           {EXCLUSIVES.filter(x => unlocked.has(x.id)).length === 0 ? <Text style={s.rowSub}>None yet — buy one from a creator's profile and it will live here.</Text>
             : EXCLUSIVES.filter(x => unlocked.has(x.id)).map(x =>
@@ -994,7 +1021,7 @@ function RipGoApp() {
         </>}
 
         {businessPage === 'partnerships' && <>
-          <Text style={s.section}>Creator Brand Partnerships</Text>
+          <Text style={s.section}>Creator Brand Partnerships (sample offers)</Text>
           <Text style={s.rowSub}>Work directly with businesses. Every paid partnership must be clearly disclosed, is never a disguised sponsored post, and is never inserted into the regular feed as an ad. Brands cannot buy algorithmic priority or extra views.</Text>
           {PARTNERSHIP_OFFERS.map(offer =>
             <View key={offer.id} style={s.supportCard}>
@@ -1005,7 +1032,7 @@ function RipGoApp() {
               <Text style={s.rowSub}>{offer.terms}</Text>
               <SplitBreakdown gross={offer.amount} channel="direct" creatorLabel="You receive (80% after fees)" />
               {partnershipStatus[offer.id] === 'Offer' && <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-                <Pressable style={[s.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={() => acceptPartnership(offer)}><Text style={s.primaryBtnText}>Accept Offer</Text></Pressable>
+                <Pressable style={[s.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={() => acceptPartnership(offer)}><Text style={s.primaryBtnText}>Accept Simulated Offer</Text></Pressable>
                 <Pressable style={[s.ghostBtn, { flex: 1, marginTop: 0 }]} onPress={() => setPartnershipStatus({ ...partnershipStatus, [offer.id]: 'Declined' })}><Text style={s.ghostBtnText}>Decline</Text></Pressable>
               </View>}
               {partnershipStatus[offer.id] === 'Accepted' && <>
@@ -1035,7 +1062,7 @@ function RipGoApp() {
           </View>
           <Text style={s.fine}>Red Star is a RipGo membership, not creator earnings, so there is no creator 80% share on it. Creator earnings (gifts, fan clubs, exclusives, partnerships) all use the one 80/20-after-fees split.</Text>
           {!redStar && <>
-            <Text style={s.section}>Basic checks before joining</Text>
+            <Text style={s.section}>Basic checks before joining (simulated)</Text>
             <Toggle label="Security check" sub="Confirm your account is secured (simulated)." value={redStarChecks.security} onChange={(v: boolean) => setRedStarChecks({ ...redStarChecks, security: v })} />
             <Toggle label="Impersonation check" sub="Confirm this account is really you and not impersonating someone (simulated)." value={redStarChecks.impersonation} onChange={(v: boolean) => setRedStarChecks({ ...redStarChecks, impersonation: v })} />
             <Toggle label="I understand the star's limits" sub="Identity and recognition only — no guaranteed content, identity or extra views." value={redStarChecks.understand} onChange={(v: boolean) => setRedStarChecks({ ...redStarChecks, understand: v })} />
@@ -1043,7 +1070,7 @@ function RipGoApp() {
               if (!(redStarChecks.security && redStarChecks.impersonation && redStarChecks.understand)) { Alert.alert('Finish the basic checks first', 'Security, impersonation and understanding checks are required before Red Star activates.'); return; }
               setRedStar(true); giftBackend.setRedStarActive('@you', true); recordPurchase('Red Star Membership — monthly', 0.50);
               Alert.alert('Welcome to Red Star ★ (simulated)', 'Your red star now shows next to your name and you are eligible to receive gifts. $0.50/month simulated — no real charge, and no algorithmic priority.');
-            }}><Text style={s.primaryBtnText}>Join Red Star · $0.50/mo</Text></Pressable>
+            }}><Text style={s.primaryBtnText}>Join Simulated Red Star · $0.50/mo</Text></Pressable>
           </>}
           {redStar && <>
             <View style={[s.earnCard, { marginTop: 18 }]}><Icon name="star" size={28} color={RED} filled />
@@ -1357,6 +1384,8 @@ const s = StyleSheet.create({
   bizTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 },
   noticeBar: { marginHorizontal: 16, marginBottom: 10, backgroundColor: 'rgba(255,30,45,.12)', borderWidth: 1, borderColor: 'rgba(255,30,45,.6)', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12 },
   noticeText: { color: '#fff', fontSize: 14, fontWeight: '700', lineHeight: 19 },
+  sampleLabel: { color: '#fff', fontSize: 10, fontWeight: '900', letterSpacing: 1, marginTop: 7, textShadowColor: 'rgba(0,0,0,.92)', textShadowRadius: 7, textShadowOffset: { width: 0, height: 1 } },
+  sampleLabelDark: { color: RED, fontSize: 10, fontWeight: '900', letterSpacing: 1.1, marginTop: 10 },
 
 });
 

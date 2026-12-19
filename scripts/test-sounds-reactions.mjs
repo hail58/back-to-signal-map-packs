@@ -148,5 +148,20 @@ for (const [name, needle] of [
 ]) check(name, src.includes(needle));
 check('no TikTok/YouTube audio download code', !/tiktok\.com|youtube\.com/i.test(src));
 
+// --- Fresh-checkout auto-generation + playable audio ---
+const metro = fs.readFileSync(new URL('../metro.config.js', import.meta.url), 'utf8');
+check('metro.config auto-generates demo sounds before bundling', metro.includes('ensureDemoSounds'));
+const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+check('prepare + prestart auto-generate demo sounds',
+  pkg.scripts.prepare.includes('ensure-demo-sounds') && pkg.scripts.prestart.includes('ensure-demo-sounds'));
+for (const s of DEMO_SOUNDS) {
+  const buf = fs.readFileSync(new URL(`../assets/sounds/${s.assetKey}.wav`, import.meta.url));
+  const sr = buf.readUInt32LE(24), dataBytes = buf.readUInt32LE(40);
+  let peak = 0;
+  for (let i = 44; i + 1 < buf.length; i += 2) peak = Math.max(peak, Math.abs(buf.readInt16LE(i)));
+  check(`demo audio playable (3s, non-silent): ${s.assetKey}`,
+    sr === 22050 && Math.abs(dataBytes / 2 / sr - 3) < 0.01 && peak > 1000);
+}
+
 console.log(failures ? `\n${failures} FAILURES` : '\nALL TESTS PASSED');
 process.exit(failures ? 1 : 0);

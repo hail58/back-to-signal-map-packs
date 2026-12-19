@@ -13,8 +13,13 @@ purchased. Everything below that says "production" is design only.
   `assets/sounds/*.wav`. No commercial songs; nothing downloaded from
   TikTok, YouTube or any platform. Preview playback is real (expo-audio).
   Note: the `.wav` files are binary, so the GitHub snapshot cannot carry
-  them — after cloning, run `node scripts/generate-demo-sounds.mjs` once
-  before bundling (same situation as the app icon).
+  them — but a fresh checkout no longer needs a manual step:
+  `scripts/ensure-demo-sounds.cjs` regenerates any missing/invalid WAV
+  automatically via `metro.config.js` (every Expo start/export/EAS bundle),
+  the `prepare` script (`npm ci`/`npm install`), and `prestart`
+  (`npm start`). Verified Dec 19, 2026: deleting all 12 WAVs, then
+  `npm ci` and separately loading `metro.config.js`, each regenerated
+  12/12 valid files.
 - **Original sounds**: real microphone recording on the phone
   (expo-audio, permission-gated), preview, title, save + attach. Recordings
   stay on the device in the prototype — nothing uploads.

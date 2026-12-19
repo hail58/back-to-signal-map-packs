@@ -32,7 +32,11 @@
     "test:kids-containment": "node scripts/test-kids-containment.mjs",
     "test:money-center": "node scripts/test-money-center.mjs",
     "test:kids-safety": "node scripts/test-kids-safety.mjs",
-    "test:sounds-reactions": "node scripts/test-sounds-reactions.mjs"
+    "test:sounds-reactions": "node scripts/test-sounds-reactions.mjs",
+    "generate-sounds": "node scripts/generate-demo-sounds.mjs",
+    "ensure-sounds": "node scripts/ensure-demo-sounds.cjs",
+    "prepare": "node scripts/ensure-demo-sounds.cjs",
+    "prestart": "node scripts/ensure-demo-sounds.cjs"
   },
   "version": "0.1.0"
 }
